@@ -7,14 +7,22 @@ oceanography.
 
 The first milestone provides:
 
-* `spilhaus_crs()` for constructing a Spilhaus CRS through `sf` and PROJ.
-* `is_spilhaus_available()` for checking the linked PROJ version.
 * `coord_spilhaus()` for using the projection with `ggplot2::geom_sf()`.
+* `spilhaus_grid()` for creating a square output grid.
+* `spilhaus_raster()` for efficient square-grid reprojection of raster data.
 
-The Spilhaus projection requires PROJ 9.6.2 or newer. Spatial layers should
-keep their source CRS and be supplied as `sf` objects; `coord_spilhaus()`
-delegates reprojection to `sf`/PROJ so geometry edges are transformed rather
-than approximated by straight lines in the target coordinate system.
+The package requires PROJ 9.6.2 or newer and stops with an update message when
+loaded against an older PROJ. `coord_spilhaus()` always uses `ESRI:54099`
+(`WGS 1984 Spilhaus Ocean Map in Square`). Spatial layers should keep their
+source CRS and be supplied as `sf` objects.
+
+For large raster layers, use the grid workflow instead of transforming polygon
+vertices:
+
+```r
+sampled <- spilhaus_raster(bathymetry, resolution = 1000)
+ggplot(sampled, aes(x, y, fill = bathymetry)) + geom_tile()
+```
 
 ## Installation
 

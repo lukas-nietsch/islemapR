@@ -1,9 +1,11 @@
 Package: islemapR
 Type: Package
 Title: Maps for Island Biogeography and Oceanography
-Version: 0.1.0
+Version: 0.0.01
 Authors@R: 
-    person("Lukas", "Nietsch", email = "lukas.nietsch@uni-bayreuth.de", role = c("aut", "cre"))
+    person("Lukas", "Nietsch",
+           email = "lukas.nietsch@uni-bayreuth.de",
+           role = c("aut", "cre"))
 Author: Lukas Nietsch [aut, cre]
 Maintainer: Lukas Nietsch <lukas.nietsch@uni-bayreuth.de>
 Description: Tools for creating publication-ready maps of islands and oceans,
@@ -13,7 +15,8 @@ Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Imports:
     ggplot2,
-    sf
+    sf,
+    terra
 Suggests:
     testthat (>= 3.0.0)
 Config/testthat/edition: 3

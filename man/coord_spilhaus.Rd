@@ -4,17 +4,9 @@
 \alias{coord_spilhaus}
 \title{Use the Spilhaus projection in ggplot2}
 \usage{
-coord_spilhaus(
-  crs = spilhaus_crs(),
-  default_crs = sf::st_crs("EPSG:4326"),
-  expand = TRUE,
-  ...
-)
+coord_spilhaus(default_crs = sf::st_crs("EPSG:4326"), expand = TRUE, ...)
 }
 \arguments{
-\item{crs}{The target coordinate reference system. Defaults to
-\code{\link[=spilhaus_crs]{spilhaus_crs()}}.}
-
 \item{default_crs}{The CRS used for non-sf layers and coordinate limits.
 Defaults to WGS84 longitude/latitude.}
 
@@ -27,10 +19,10 @@ geometries.}
 A \code{CoordSf} ggplot2 coordinate object.
 }
 \description{
-This is a thin wrapper around \code{\link[ggplot2:coord_sf]{ggplot2::coord_sf()}}. Spatial layers should
-retain their source CRS; \code{coord_sf()} delegates transformation to \code{sf} and
-PROJ. This avoids manually transforming geometries before plotting and
-preserves curved geometry boundaries during reprojection.
+This is a thin wrapper around \code{\link[ggplot2:coord_sf]{ggplot2::coord_sf()}} using the standard
+\code{ESRI:54099} WGS 1984 Spilhaus Ocean Map in Square CRS. Spatial layers
+should retain their source CRS; \code{coord_sf()} delegates transformation to
+\code{sf} and PROJ.
 }
 \examples{
 \dontrun{
