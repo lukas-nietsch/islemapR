@@ -1,0 +1,12 @@
+# R session and RStudio files
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+
+# plots written by tests or scripts run outside a device
+Rplots.pdf
+
+# build and check output
+*.Rcheck/
+islemapR_*.tar.gz

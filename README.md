@@ -1,38 +1,104 @@
 # islemapR
 
 `islemapR` is an R package for attractive maps for island biogeography and
-oceanography.
+oceanography. It is built around the Spilhaus projection (`ESRI:54099`,
+"WGS 1984 Spilhaus Ocean Map in Square"), which shows the world ocean as one
+connected body of water, and works with `ggplot2`, `sf` and `terra`.
 
-## Current status
+## Installation
 
-The first milestone provides:
+The package requires **PROJ 9.6.2 or newer** (the first PROJ version with the
+Spilhaus projection). With an older PROJ the package still loads, but shows a
+startup message and the projection functions stop with an update hint. Check
+your version with `sf::sf_extSoftVersion()["PROJ"]`.
 
-* `coord_spilhaus()` for using the projection with `ggplot2::geom_sf()`.
-* `spilhaus_grid()` for creating a regular grid of points in the square.
-* `spilhaus_project()` for projecting rasters (e.g. longitude/latitude) to
-  the Spilhaus square; a shortcut for `terra::project()` with a matching
-  template raster.
-* `geom_spilhaus()` for adding `sf`, `SpatVector` and `SpatRaster` data in one
-  step (adds `coord_spilhaus()` automatically).
-* `st_spilhaus()` for transforming point data to `ESRI:54099`.
-* `spilhaus_frame()` for extending a map beyond the Spilhaus square, so the
-  coasts continue around it; optionally only a ring of coastal land
-  (`ring`) and land fading towards the edges (`fade`). Add it after the map
-  layers; layers added after it stay unchanged on top.
-  `spilhaus_extend()` extends data without plotting it.
-* Standard colour scales `scale_fill_topography()`, `scale_fill_bathymetry()`,
-  `scale_fill_ice()`, `scale_fill_topobathy()` (plus `scale_colour_*()` /
-  `scale_color_*()`), colour tables via `islemap_palette()`.
-* Datasets `world_regions`, `world_land`, `world_ocean`, `world_borders`:
-  continents and oceans in `ESRI:54099`; `world_labels`: label points for them.
+```r
+# from GitHub
+remotes::install_github("lukas-nietsch/islemapR")
 
-The package requires PROJ 9.6.2 or newer. With an older PROJ the package still
-loads, but shows a startup message and the projection functions stop with an
-update hint. `coord_spilhaus()` always uses `ESRI:54099`
-(`WGS 1984 Spilhaus Ocean Map in Square`) and otherwise takes the same
-arguments as `ggplot2::coord_sf()`. sf layers keep their source CRS; non-sf
-layers and `xlim`/`ylim` are in Spilhaus metres (`default_crs = NULL`), use
-`default_crs = sf::st_crs(4326)` for longitude/latitude data.
+# or from a local copy of the package folder
+remotes::install_local("path/to/islemapR")
+```
+
+## Functions (version 1.03)
+
+**Maps**
+
+* `geom_spilhaus()` adds `sf`, `SpatVector` and `SpatRaster` data in one
+  step and adds `coord_spilhaus()` automatically. Points are transformed with
+  `st_spilhaus()`, rasters in other CRS are projected with
+  `spilhaus_project()`.
+* `coord_spilhaus()` is the coordinate system for the projection, e.g. for
+  `ggplot2::geom_sf()` or to zoom in with `xlim`/`ylim`. It always uses
+  `ESRI:54099` and otherwise takes the same arguments as
+  `ggplot2::coord_sf()`. sf layers keep their source CRS; non-sf layers and
+  `xlim`/`ylim` are in Spilhaus metres. Use
+  `default_crs = sf::st_crs(4326)` for longitude/latitude data, e.g. in
+  `geom_point()`.
+* `spilhaus_frame()` extends a map beyond the Spilhaus square, so the coasts
+  continue around it. Optionally it keeps only a ring of coastal land
+  (`ring`) and fades the land towards the edges (`fade`). Add it after the
+  map layers; layers added after it stay unchanged on top.
+
+**Data**
+
+* `st_spilhaus()` transforms point data to `ESRI:54099`.
+* `spilhaus_project()` projects rasters (e.g. longitude/latitude) to the
+  Spilhaus square, a shortcut for `terra::project()` with a matching template
+  raster.
+* `spilhaus_extend()` extends data beyond the square, like
+  `spilhaus_frame()`, but without plotting it.
+* `spilhaus_grid()` creates a regular grid of points in the square, e.g. for
+  sampling.
+
+**Colours**
+
+* `scale_fill_topography()`, `scale_fill_bathymetry()`, `scale_fill_ice()`,
+  `scale_fill_topobathy()` (plus `scale_colour_*()` / `scale_color_*()`) are
+  standard colour scales for elevation and depth in metres.
+* `islemap_palette()` returns their colour tables.
+
+**Data sets**
+
+* `world_regions`, `world_land`, `world_ocean`, `world_borders`: continents
+  and oceans in `ESRI:54099` (based on Mataveli, 2024, see
+  `inst/REFERENCES`).
+* `world_labels`: label points for the regions.
+
+All distances in the package are given in **metres**, e.g. `res` in
+`spilhaus_project()` and `ring`, `fade` and `resolution` in
+`spilhaus_frame()`. Only the `resolution` of `spilhaus_grid()` is a number of
+points.
+
+## Examples
+
+A world map with labelled continents and oceans:
+
+```r
+library(ggplot2)
+library(islemapR)
+
+ggplot() +
+  geom_spilhaus(aes(fill = type), data = world_regions, colour = NA) +
+  geom_text(aes(x, y, label = label), data = world_labels, size = 2.5) +
+  scale_fill_manual(values = c(land = "grey85", ocean = "#D6F1FA")) +
+  theme_void()
+```
+
+Points in longitude/latitude are transformed automatically:
+
+```r
+sites <- sf::st_as_sf(
+  data.frame(name = c("Azores", "Galapagos", "Hawaii", "Mauritius"),
+             lon  = c(-28.0, -90.5, -155.5, 57.6),
+             lat  = c(38.5, -0.6, 19.6, -20.3)),
+  coords = c("lon", "lat"), crs = 4326
+)
+
+ggplot() +
+  geom_spilhaus(data = world_land, fill = "grey80", colour = NA) +
+  geom_spilhaus(aes(colour = name), data = sites)
+```
 
 Rasters in other CRS are projected automatically by `geom_spilhaus()`. To
 keep the projected raster, e.g. for saving or analysis, use
@@ -41,44 +107,24 @@ keep the projected raster, e.g. for saving or analysis, use
 ```r
 r <- terra::init(terra::rast(ncols = 360, nrows = 180), "y")  # latitude
 r_spilhaus <- spilhaus_project(r, res = 100000)               # 100 km cells
+
 ggplot() +
   geom_spilhaus(data = r_spilhaus) +
   scale_fill_viridis_c(name = "Latitude")
 ```
 
-All distances in the package (`res`, `ring`, `fade`, `resolution`, limits)
-are given in metres.
+An ocean-centred map with a frame of surrounding coasts, a ring of coastal
+land and a fade towards the edges. `bathymetry` is any bathymetry
+`SpatRaster`, e.g. from ETOPO 2022:
 
 ```r
-ggplot() +
-  geom_spilhaus(aes(fill = type), data = world_regions, colour = NA) +
-  geom_text(aes(x, y, label = label), data = world_labels, size = 2.5) +
-  scale_fill_manual(values = c(land = "grey85", ocean = "#D6F1FA"))
-```
+bathymetry <- terra::rast("ETOPO_2022_v1_bathymetry.tif")
 
-```r
 ggplot() +
   geom_spilhaus(data = bathymetry) +
   scale_fill_bathymetry() +
   geom_spilhaus(data = world_land, fill = "grey80", colour = NA) +
   spilhaus_frame(width = 0.08, ring = 1200000, fade = c(300000, 900000)) +
-  geom_spilhaus(data = sites, colour = "firebrick")   # on top, unchanged
+  geom_spilhaus(data = sites, colour = "firebrick") +   # on top, unchanged
+  theme_void()
 ```
-
-## Installation
-
-```r
-remotes::install_local()
-```
-
-## Example
-
-```r
-library(ggplot2)
-library(islemapR)
-
-ggplot(world) +
-  geom_sf() +
-  coord_spilhaus()
-```
-
