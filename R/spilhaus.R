@@ -1,66 +1,23 @@
-#' Check the runtime requirement for islemapR
-#'
-#' @param libname, pkgname Reserved for R's package loading mechanism.
-#' @noRd
-.onLoad <- function(libname, pkgname) {
-  proj_version <- sf::sf_extSoftVersion()[["PROJ"]]
-  if (is.na(proj_version) || !nzchar(proj_version) ||
-      utils::compareVersion(proj_version, "9.6.2") < 0) {
-    stop(
-      "islemapR requires PROJ >= 9.6.2, but the linked PROJ version is ",
-      proj_version, ". Please update PROJ and reinstall or reload islemapR.",
-      call. = FALSE
-    )
-  }
-}
-
-#' Use the Spilhaus projection in ggplot2
-#'
-#' This is a thin wrapper around [ggplot2::coord_sf()] using the standard
-#' `ESRI:54099` WGS 1984 Spilhaus Ocean Map in Square CRS. Spatial layers
-#' should retain their source CRS; `coord_sf()` delegates transformation to
-#' `sf` and PROJ.
-#'
-#' @param default_crs The CRS used for non-sf layers and coordinate limits.
-#'   Defaults to WGS84 longitude/latitude.
-#' @param expand Whether to expand the axes beyond the limits of the plotted
-#'   geometries.
-#' @param ... Additional arguments passed to [ggplot2::coord_sf()].
-#'
-#' @return A `CoordSf` ggplot2 coordinate object.
-#' @export
-#' @examples
-#' \dontrun{
-#' library(ggplot2)
-#' ggplot(world) +
-#'   geom_sf() +
-#'   coord_spilhaus()
-#' }
-coord_spilhaus <- function(
-  default_crs = sf::st_crs("EPSG:4326"),
-  expand = TRUE,
-  ...) {
-  ggplot2::coord_sf(
-    crs = sf::st_crs("ESRI:54099"),
-    default_crs = default_crs,
-    expand = expand,
-    ...
-  )
-}
-
 #' Create a regular square grid in Spilhaus coordinates
 #'
-#' The grid is intended for raster reprojection by sampling a source raster at
-#' the longitude/latitude locations used internally by [spilhaus_raster()].
+#' Creates evenly spaced points covering the Spilhaus square, e.g. to sample
+#' values at regular locations or to build a template raster.
 #'
-#' @param resolution Number of cells along each side of the square grid.
-#' @param extent Half the side length of the square, in metres.
+#' @param resolution Number of points along each side of the square.
+#' @param extent Half the side length of the square, in metres. The default
+#'   covers the whole Spilhaus square; smaller values give a grid around the
+#'   centre of the map.
 #'
-#' @return A data frame with `x` and `y` Spilhaus coordinates.
+#' @return A data frame with `x` and `y` Spilhaus coordinates in metres.
+#' @seealso [spilhaus_project()] to project rasters to the Spilhaus square.
 #' @export
-spilhaus_grid <- function(resolution = 1000, extent = 16692000) {
+#' @examples
+#' grid <- spilhaus_grid(resolution = 50)
+#' head(grid)
+spilhaus_grid <- function(resolution = 1000, extent = spilhaus_half_side) {
   if (length(resolution) != 1L || !is.numeric(resolution) ||
-      !is.finite(resolution) || resolution < 2 || resolution != as.integer(resolution)) {
+      !is.finite(resolution) || resolution < 2 ||
+      resolution != as.integer(resolution)) {
     stop("`resolution` must be an integer of at least 2.", call. = FALSE)
   }
   if (length(extent) != 1L || !is.numeric(extent) ||
@@ -72,77 +29,110 @@ spilhaus_grid <- function(resolution = 1000, extent = 16692000) {
   expand.grid(x = axis, y = axis)
 }
 
-# Convert Spilhaus square coordinates to longitude and latitude.
-spilhaus_inverse <- function(x, y) {
-  if (length(x) != length(y) || !is.numeric(x) || !is.numeric(y)) {
-    stop("`x` and `y` must be numeric vectors of equal length.", call. = FALSE)
-  }
-
-  lonlat <- sf::sf_project(
-    from = sf::st_crs("ESRI:54099"),
-    to = sf::st_crs("EPSG:4326"),
-    pts = cbind(x, y),
-    keep = TRUE,
-    warn = FALSE
-  )
-  lonlat[, 1] <- ((lonlat[, 1] + 180) %% 360) - 180
-  lonlat
-}
-
-#' Convert a longitude/latitude raster to a Spilhaus raster
+#' Project a raster to the Spilhaus square
 #'
-#' The source raster is sampled at the inverse-projected centres of a regular
-#' `ESRI:54099` grid. This avoids asking GDAL to warp a global raster through
-#' the interrupted projection while retaining the same CRS as
-#' [coord_spilhaus()].
+#' `spilhaus_project()` projects a raster in any CRS (e.g. longitude/latitude)
+#' to the Spilhaus projection (`ESRI:54099`). The result covers exactly the
+#' Spilhaus square with square cells of about `res` metres, so rasters
+#' projected with the same `res` line up cell by cell.
 #'
-#' @param x A `terra::SpatRaster` with a longitude/latitude CRS.
-#' @param resolution Number of cells along each base tile side.
-#' @param extent Half the side length of the base tile, in metres.
+#' It is a shortcut for [terra::project()] with a matching template raster.
+#' Source rasters that are much finer than `res` are first averaged to about
+#' half the cell size, which is faster and gives smoother results.
+#' Without a template, `terra::project(x, "ESRI:54099")` chooses its own,
+#' often very fine and slightly shifted grid, which is much slower.
 #'
-#' @return A data frame with `x`, `y`, and one column per raster layer.
+#' [geom_spilhaus()] calls this function automatically for rasters that are
+#' not in `ESRI:54099`, so you only need it to save or analyse the projected
+#' raster, or to choose the method yourself.
+#'
+#' @param x A `terra::SpatRaster` with a defined CRS.
+#' @param res Cell size in metres, e.g. `10000` (10 km). It is adjusted
+#'   slightly so the square holds a whole number of cells.
+#' @param method How the new cell values are computed, see
+#'   [terra::project()]. `NULL` (default) uses `"near"` (value of the nearest
+#'   cell) for categorical rasters and `"bilinear"` (smooth interpolation)
+#'   for all others, e.g. elevation or temperature.
+#'
+#' @return A `terra::SpatRaster` in `ESRI:54099`. Cells outside the area of
+#'   the source raster are `NA`.
+#' @seealso [geom_spilhaus()], [spilhaus_extend()], [spilhaus_grid()]
 #' @export
 #' @examples
-#' \dontrun{
-#' sampled <- spilhaus_raster(bathymetry, resolution = 1000)
-#' ggplot(sampled, aes(x, y, fill = bathymetry)) + geom_tile()
+#' \donttest{
+#' # a global raster in longitude/latitude: the value is the latitude
+#' r <- terra::rast(ncols = 360, nrows = 180)
+#' r <- terra::init(r, "y")
+#'
+#' r_spilhaus <- spilhaus_project(r, res = 100000)  # 100 km cells
+#' r_spilhaus
+#' terra::plot(r_spilhaus)
+#'
+#' library(ggplot2)
+#' ggplot() +
+#'   geom_spilhaus(data = r_spilhaus) +
+#'   scale_fill_viridis_c(name = "Latitude")
 #' }
-spilhaus_raster <- function(
-    x,
-    resolution = 1000,
-    extent = 16692000) {
-  if (!requireNamespace("terra", quietly = TRUE)) {
-    stop("Package 'terra' is required for raster conversion.", call. = FALSE)
-  }
+spilhaus_project <- function(x, res = 10000, method = NULL) {
   if (!inherits(x, "SpatRaster")) {
-    stop("`x` must be a terra::SpatRaster.", call. = FALSE)
+    stop("`x` must be a terra::SpatRaster, not ", describe_value(x), ".",
+         call. = FALSE)
   }
-
-  grid <- spilhaus_grid(resolution = resolution, extent = extent)
-  lonlat <- spilhaus_inverse(grid$x, grid$y)
-  valid <- stats::complete.cases(lonlat)
-  values <- matrix(
-    NA_real_,
-    nrow = nrow(grid),
-    ncol = terra::nlyr(x),
-    dimnames = list(NULL, names(x))
+  if (is.na(terra::crs(x)) || !nzchar(terra::crs(x))) {
+    stop("The raster has no CRS. Set it with `terra::crs()` first.", call. = FALSE)
+  }
+  check_number(res, "res", min = 1)
+  if (is.null(method)) {
+    method <- if (any(terra::is.factor(x))) "near" else "bilinear"
+  }
+  check_proj()
+  x <- reduce_before_project(x, res, method)
+  # GDAL also transforms the empty corners of the square (and estimates the
+  # area from them), where the projection is not defined. These cells stay
+  # NA and all other values are correct, so these warnings are muted.
+  harmless <- c("produced no valid coordinates",
+                "GeographicBoundingBox::create() does not accept NaN",
+                "Point outside of projection domain",
+                "Reprojection failed, err = 2050")
+  withCallingHandlers(
+    terra::project(x, spilhaus_template_raster(res), method = method),
+    warning = function(w) {
+      if (any(vapply(harmless, grepl, logical(1), x = conditionMessage(w),
+                     fixed = TRUE))) {
+        invokeRestart("muffleWarning")
+      }
+    }
   )
-  if (any(valid)) {
-    points <- terra::vect(
-      data.frame(longitude = lonlat[valid, 1], latitude = lonlat[valid, 2]),
-      geom = c("longitude", "latitude"),
-      crs = "EPSG:4326"
-    )
-    extracted <- terra::extract(x, points, ID = FALSE)
-    values[valid, ] <- as.matrix(extracted)
-  }
+}
 
-  output <- data.frame(
-    x = grid$x,
-    y = grid$y
-  )
-  for (i in seq_len(ncol(values))) {
-    output[[names(x)[i]]] <- values[, i]
+# Empty raster covering exactly the Spilhaus square (plus a band of
+# `width`, as fraction of the side) with square cells of about `res` metres.
+spilhaus_template_raster <- function(res, width = 0) {
+  h <- spilhaus_half_side * (1 + 2 * width)
+  n <- max(2L, as.integer(round(2 * h / res)))
+  # the code, not sf's WKT: GDAL cannot derive the area of the square from
+  # that WKT and terra::project() then fails
+  terra::rast(terra::ext(-h, h, -h, h), nrows = n, ncols = n,
+              crs = spilhaus_crs_code)
+}
+
+# Average a source raster that is much finer than the target cells (`res`
+# metres) to about half the target cell size. terra::project() would
+# otherwise read every fine cell, which is slow and, with "bilinear" or
+# "near", picks single cells instead of averaging them.
+reduce_before_project <- function(x, res, method) {
+  src_res <- terra::res(x)
+  if (terra::is.lonlat(x)) {
+    src_res <- src_res * 111320  # metres per degree at the equator
+  } else if (!isTRUE(terra::linearUnits(x) > 0)) {
+    return(x)
+  } else {
+    src_res <- src_res * terra::linearUnits(x)
   }
-  output
+  fact <- floor(res / (2 * src_res))
+  if (all(fact < 2)) {
+    return(x)
+  }
+  fun <- if (any(terra::is.factor(x)) || method == "near") "modal" else "mean"
+  terra::aggregate(x, fact = pmax(fact, 1), fun = fun, na.rm = TRUE)
 }

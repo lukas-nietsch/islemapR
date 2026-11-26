@@ -4,17 +4,26 @@
 \alias{spilhaus_grid}
 \title{Create a regular square grid in Spilhaus coordinates}
 \usage{
-spilhaus_grid(resolution = 1000, extent = 16692000)
+spilhaus_grid(resolution = 1000, extent = spilhaus_half_side)
 }
 \arguments{
-\item{resolution}{Number of cells along each side of the square grid.}
+\item{resolution}{Number of points along each side of the square.}
 
-\item{extent}{Half the side length of the square, in metres.}
+\item{extent}{Half the side length of the square, in metres. The default
+covers the whole Spilhaus square; smaller values give a grid around the
+centre of the map.}
 }
 \value{
-A data frame with \code{x} and \code{y} Spilhaus coordinates.
+A data frame with \code{x} and \code{y} Spilhaus coordinates in metres.
 }
 \description{
-The grid is intended for raster reprojection by sampling a source raster at
-the longitude/latitude locations used internally by \code{\link[=spilhaus_raster]{spilhaus_raster()}}.
+Creates evenly spaced points covering the Spilhaus square, e.g. to sample
+values at regular locations or to build a template raster.
+}
+\examples{
+grid <- spilhaus_grid(resolution = 50)
+head(grid)
+}
+\seealso{
+\code{\link[=spilhaus_project]{spilhaus_project()}} to project rasters to the Spilhaus square.
 }

@@ -1,0 +1,128 @@
+h <- spilhaus_half_side
+
+make_sites <- function() {
+  sf::st_as_sf(
+    data.frame(lon = c(-28, -90.5), lat = c(38.5, -0.6)),
+    coords = c("lon", "lat"), crs = 4326
+  )
+}
+
+data_extent <- function(layer) {
+  as.numeric(sf::st_bbox(layer$data))
+}
+
+test_that("spilhaus_frame validates its arguments", {
+  expect_error(spilhaus_frame(width = 0.7), "between 0 and 0.5")
+  expect_error(spilhaus_frame(ring = -1), "`ring`")
+  # a function instead of a number gives a hint
+  expect_error(spilhaus_frame(ring = mean), "not a function. Did you forget")
+  expect_error(spilhaus_frame(fade = 300000), "c\\(start, end\\)")
+  expect_error(spilhaus_frame(fade = c(900000, 300000)), "start < end")
+  expect_error(spilhaus_frame(keep = "Atlantis"), "Unknown region")
+  expect_error(spilhaus_frame(fade_colour = "notacolour"), "single colour")
+  expect_s3_class(spilhaus_frame(), "spilhaus_frame")
+})
+
+test_that("check_number describes what it got", {
+  expect_error(check_number(NA_real_, "x"), "not NA")
+  expect_error(check_number("a", "x"), "not the text \"a\"")
+  expect_error(check_number(1:3, "x"), "vector of length 3")
+})
+
+test_that("spilhaus_frame extends layers before it, not after it", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  p <- ggplot2::ggplot() +
+    geom_spilhaus(data = world_land, fill = "grey80") +
+    spilhaus_frame(width = 0.05) +
+    geom_spilhaus(data = make_sites())
+
+  land <- p$layers[[1]]
+  expect_true(land$islemapr_source$framed)
+  expect_gt(max(abs(data_extent(land))), h)  # reaches into the band
+  expect_equal(land$aes_params$fill, "grey80")  # settings are kept
+
+  sites <- p$layers[[length(p$layers)]]
+  expect_false(sites$islemapr_source$framed)
+  expect_equal(nrow(sites$data), 2)
+})
+
+test_that("spilhaus_frame sets the extent and coord, fade is off by default", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  p <- ggplot2::ggplot() +
+    geom_spilhaus(data = world_land) +
+    spilhaus_frame(width = 0.05)
+
+  expect_length(p$layers, 2)  # land + extent, no fade layer
+  expect_equal(max(abs(data_extent(p$layers[[2]]))), h * 1.1)
+  expect_s3_class(p$coordinates, "CoordSpilhaus")
+  expect_false(p$coordinates$expand)
+
+  # a geom_spilhaus() added afterwards keeps that coord
+  p2 <- p + geom_spilhaus(data = make_sites())
+  expect_false(p2$coordinates$expand)
+
+  # with fade: one more layer
+  p3 <- ggplot2::ggplot() +
+    geom_spilhaus(data = world_land) +
+    spilhaus_frame(width = 0.05, fade = c(300000, 800000), resolution = 100000)
+  expect_length(p3$layers, 3)
+})
+
+test_that("spilhaus_frame clips polygons to the ring and keeps the original plot", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  base <- ggplot2::ggplot() + geom_spilhaus(data = world_land)
+  p <- base + spilhaus_frame(width = 0.05, ring = 300000, keep = NULL,
+                             resolution = 100000)
+  area <- function(x) sum(as.numeric(sf::st_area(x)))
+  expect_lt(area(p$layers[[1]]$data), area(world_land))
+  # the original plot is not modified
+  expect_false(base$layers[[1]]$islemapr_source$framed)
+})
+
+test_that("spilhaus_frame works with rasters and keeps ggnewscale mappings", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  skip_if_not_installed("ggnewscale")
+  r <- terra::rast(terra::ext(-h, h, -h, h), nrows = 60, ncols = 60,
+                   crs = sf::st_crs(world_land)$wkt)
+  terra::values(r) <- seq_len(terra::ncell(r))
+  names(r) <- "value"
+
+  p <- ggplot2::ggplot() +
+    geom_spilhaus(data = r) +
+    ggnewscale::new_scale_fill() +
+    geom_spilhaus(data = r) +
+    spilhaus_frame(width = 0.1)
+
+  first <- p$layers[[1]]
+  expect_true("fill_ggnewscale_1" %in% names(first$mapping))
+  expect_gt(max(first$data$x), h)
+  expect_no_error(ggplot2::ggplot_build(p))
+})
+
+test_that("spilhaus_frame leaves lines and polygons in other CRS unchanged", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  pol <- sf::st_sf(geometry = sf::st_sfc(
+    sf::st_polygon(list(rbind(c(0, 0), c(10, 0), c(10, 10), c(0, 0)))),
+    crs = 4326
+  ))
+  expect_message(
+    p <- ggplot2::ggplot() + geom_spilhaus(data = pol) + spilhaus_frame(),
+    "left unchanged"
+  )
+  expect_false(p$layers[[1]]$islemapr_source$framed)
+})
+
+test_that("spilhaus_frame with width = 0 only clips and fades", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  p <- ggplot2::ggplot() +
+    geom_spilhaus(data = world_land) +
+    spilhaus_frame(width = 0, fade = c(300000, 800000), resolution = 100000)
+  expect_lte(max(abs(data_extent(p$layers[[1]]))), h * 1.0001)
+  expect_length(p$layers, 3)
+})
+
+test_that("spilhaus_frame hints at metres for tiny distances", {
+  expect_message(spilhaus_frame(ring = 1200), "Distances are in metres")
+  expect_message(spilhaus_frame(fade = c(300, 900)), "Distances are in metres")
+  expect_no_message(spilhaus_frame(ring = 1200000, fade = c(300000, 900000)))
+})

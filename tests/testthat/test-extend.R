@@ -1,0 +1,76 @@
+h <- 16692000
+
+test_that("spilhaus_extend glues the edges with rotated copies", {
+  # a point just above the bottom edge reappears left of the left edge
+  pt <- sf::st_sf(id = 1, geometry = sf::st_sfc(sf::st_point(c(3e6, -h + 1e5)),
+                                                crs = sf::st_crs(world_land)))
+  out <- spilhaus_extend(pt, width = 0.05)
+  xy <- sf::st_coordinates(out)
+  expect_equal(nrow(out), 2)
+  expect_equal(unname(xy[2, ]), c(-h - 1e5, 3e6), tolerance = 1)
+  # a point just left of the right edge reappears above the top edge
+  pt2 <- pt
+  sf::st_geometry(pt2) <- sf::st_sfc(sf::st_point(c(h - 1e5, 2e6)), crs = sf::st_crs(pt))
+  xy2 <- sf::st_coordinates(spilhaus_extend(pt2, width = 0.05))
+  expect_equal(unname(xy2[2, ]), c(2e6, h + 1e5), tolerance = 1)
+})
+
+test_that("extended land matches the original land along the edges", {
+  land <- spilhaus_extend(world_land, width = 0.05)
+  expect_equal(nrow(land), 1)
+  bb <- sf::st_bbox(land)
+  expect_gt(bb[["xmax"]], h)
+  expect_lt(bb[["xmin"]], -h)
+  # land just inside and just outside the left edge agrees on most points
+  y <- seq(-h + 5e5, h - 5e5, length.out = 200)
+  pts <- function(x) sf::st_sfc(lapply(y, function(v) sf::st_point(c(x, v))),
+                                crs = sf::st_crs(land))
+  inside <- lengths(sf::st_intersects(pts(-h + 2e4), land)) > 0
+  outside <- lengths(sf::st_intersects(pts(-h - 2e4), land)) > 0
+  expect_gt(mean(inside == outside), 0.95)
+})
+
+test_that("spilhaus_extend works for rasters and keeps the original", {
+  r <- terra::rast(terra::ext(-16700000, 16700000, -16700000, 16700000),
+                   nrows = 167, ncols = 167, crs = sf::st_crs(world_land)$wkt)
+  terra::values(r) <- seq_len(terra::ncell(r))
+  out <- spilhaus_extend(r, width = 0.05)
+  expect_gt(terra::xmax(out), terra::xmax(r))
+  inner <- terra::crop(out, r)
+  expect_equal(terra::values(inner), terra::values(r))
+  # left band takes its values from the bottom band
+  v_left <- terra::extract(out, cbind(-h - 3e5, 4e6))[[1]]
+  v_bottom <- terra::extract(r, cbind(4e6, -h + 3e5))[[1]]
+  expect_equal(v_left, v_bottom)
+})
+
+test_that("spilhaus_extend validates its input", {
+  expect_error(spilhaus_extend(world_land, width = 0), "between 0 and 0.5")
+  expect_error(spilhaus_extend(data.frame(x = 1)), "must be an sf")
+})
+
+test_that("spilhaus_ring keeps the ocean and coastal land only", {
+  area <- spilhaus_ring_area(distance = 500000, keep = NULL, resolution = 50000)
+  inside <- function(name) {
+    r <- world_labels[world_labels$region == name, ]
+    p <- sf::st_sfc(sf::st_point(c(r$x, r$y)), crs = sf::st_crs(area))
+    lengths(sf::st_intersects(p, area)) > 0
+  }
+  expect_true(inside("Indian Ocean"))
+  expect_false(inside("Asia"))
+  area_keep <- spilhaus_ring_area(distance = 500000, keep = "Asia", resolution = 50000)
+  r <- world_labels[world_labels$region == "Asia", ]
+  p <- sf::st_sfc(sf::st_point(c(r$x, r$y)), crs = sf::st_crs(area_keep))
+  expect_true(lengths(sf::st_intersects(p, area_keep)) > 0)
+  expect_error(spilhaus_ring_area(keep = "Atlantis"), "Unknown region")
+})
+
+test_that("spilhaus_ring masks rasters", {
+  r <- terra::rast(terra::ext(-h, h, -h, h), nrows = 100, ncols = 100,
+                   crs = sf::st_crs(world_land)$wkt)
+  terra::values(r) <- 1
+  out <- spilhaus_ring(r, distance = 300000, extend = 0, keep = NULL, resolution = 100000)
+  n_na <- terra::global(is.na(out), "sum")[1, 1]
+  expect_gt(n_na, 0)
+  expect_lt(n_na, terra::ncell(r))
+})

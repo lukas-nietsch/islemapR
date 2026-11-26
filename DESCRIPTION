@@ -1,7 +1,7 @@
 Package: islemapR
 Type: Package
 Title: Maps for Island Biogeography and Oceanography
-Version: 0.0.01
+Version: 1.03
 Authors@R: 
     person("Lukas", "Nietsch",
            email = "lukas.nietsch@uni-bayreuth.de",
@@ -12,12 +12,20 @@ Description: Tools for creating publication-ready maps of islands and oceans,
     including a Spilhaus projection for use with 'ggplot2' and 'sf'.
 License: MIT + file LICENSE
 Encoding: UTF-8
+LazyData: true
+Depends:
+    R (>= 3.5)
 Roxygen: list(markdown = TRUE)
 Imports:
-    ggplot2,
+    ggplot2 (>= 3.4.0),
+    grid,
+    rlang,
+    scales,
     sf,
     terra
 Suggests:
+    ggnewscale,
+    ggrepel,
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
 SystemRequirements: PROJ (>= 9.6.2)
