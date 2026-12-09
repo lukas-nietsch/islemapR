@@ -3,14 +3,22 @@
 #' The Spilhaus square tiles the plane: oceans and coastlines that are cut by
 #' its edges continue on another edge. `spilhaus_frame()` shows this
 #' continuation in a band around the square, so the map is framed by the
-#' surrounding coasts instead of a hard border. Optionally it
+#' surrounding coasts instead of a hard border. The band can be added on all
+#' four sides of the square or only on some of them (`sides`).
 #'
-#' * keeps only a **ring** of coastal land around the world ocean and removes
+#' Optionally, `spilhaus_frame()` can also:
+#'
+#' * keep only a **ring** of coastal land around the world ocean and remove
 #'   the interiors of the continents (`ring`), and
-#' * **fades** the land towards the edges of the map (`fade`, `edge`).
+#' * **fade** the land towards the edges of the map (`fade`, `edge`).
 #'
 #' The graticule (lines of longitude and latitude) continues into the band as
-#' well (`graticule = TRUE`); its labels stay inside the square.
+#' well (`graticule_extend = TRUE`); its labels stay inside the square.
+#' `graticule = FALSE` removes the graticule completely.
+#'
+#' Outlines of polygons (e.g. the coastlines of [world_land]) are only drawn
+#' along real coasts, not where the polygons are cut at the edges of the
+#' band or at the empty corners.
 #'
 #' @section Order of the layers:
 #' Add `spilhaus_frame()` **after** the map layers it should change and
@@ -41,6 +49,11 @@
 #' @param width Width of the band around the square, as fraction of its side
 #'   length (`0.08` = 8 %, about 2 700 km). Between 0 and 0.5; `0` shows
 #'   only the square, e.g. to use just `ring` or `fade`.
+#' @param sides Sides of the square that get a band: one or more of
+#'   `"left"`, `"right"`, `"bottom"` and `"top"`, e.g.
+#'   `sides = c("left", "bottom")`. By default all four. The map shows only
+#'   the square plus these bands, so it is no longer square if some sides
+#'   are left out.
 #' @param ring Width of the ring of coastal land in metres, e.g. `1000000`
 #'   (1 000 km). Land
 #'   further away from the ocean is removed. `NULL` (default) keeps all land.
@@ -58,11 +71,15 @@
 #'   Australia and Antarctica.
 #' @param resolution Cell size in metres used to compute the ring and the
 #'   fade, e.g. `25000` (25 km).
-#'   Smaller values give smoother outlines but take longer.
-#' @param graticule If `TRUE` (default), the graticule (lines of longitude
-#'   and latitude) continues into the band, like the coasts. The labels stay
-#'   inside the square. `FALSE` ends the graticule at the border of the
-#'   square.
+#'   Smaller values give smoother outlines but take longer. Which seas count
+#'   as part of the world ocean does not depend on it: it is taken from the
+#'   polygons of [world_ocean], plus the Black Sea and the Sea of Azov.
+#' @param graticule If `TRUE` (default), the map has a graticule (lines of
+#'   longitude and latitude). `FALSE` removes it completely.
+#' @param graticule_extend If `TRUE` (default), the graticule continues into
+#'   the band, like the coasts. The labels stay inside the square. `FALSE`
+#'   ends the graticule at the border of the square. Ignored if
+#'   `graticule = FALSE`.
 #'
 #' @return An object that changes a ggplot when added with `+`.
 #' @seealso [spilhaus_extend()] to extend data without plotting it,
@@ -92,20 +109,28 @@
 #'   spilhaus_frame(width = 0.08, ring = 1200000, fade = c(300000, 900000)) +
 #'   geom_spilhaus(data = sites, colour = "firebrick") +
 #'   theme_void()
+#'
+#' # band only on the left and at the bottom, without graticule
+#' ggplot() +
+#'   geom_spilhaus(data = world_ocean, fill = "#D6F1FA", colour = NA) +
+#'   geom_spilhaus(data = world_land, fill = "grey85") +
+#'   spilhaus_frame(width = 0.1, sides = c("left", "bottom"),
+#'                  graticule = FALSE)
 #' }
 spilhaus_frame <- function(width = 0.08,
+                           sides = c("left", "right", "bottom", "top"),
                            ring = NULL,
                            fade = NULL,
                            fade_colour = "white",
                            edge = 0,
                            keep = c("Africa", "Australia", "Antarctica"),
                            resolution = 25000,
-                           graticule = TRUE) {
+                           graticule = TRUE,
+                           graticule_extend = TRUE) {
   check_number(width, "width", max = 0.5)
-  if (!is.logical(graticule) || length(graticule) != 1L || is.na(graticule)) {
-    stop("`graticule` must be TRUE or FALSE, not ", describe_value(graticule),
-         ".", call. = FALSE)
-  }
+  sides <- check_sides(sides)
+  check_flag(graticule, "graticule")
+  check_flag(graticule_extend, "graticule_extend")
   if (!is.null(ring)) {
     check_number(ring, "ring")
   }
@@ -135,9 +160,10 @@ spilhaus_frame <- function(width = 0.08,
   }
 
   structure(
-    list(width = width, ring = ring, fade = fade, fade_colour = fade_colour,
+    list(width = width, sides = sides, widths = band_widths(width, sides),
+         ring = ring, fade = fade, fade_colour = fade_colour,
          edge = edge, keep = keep, resolution = resolution,
-         graticule = graticule),
+         graticule = graticule, graticule_extend = graticule_extend),
     class = "spilhaus_frame"
   )
 }
@@ -145,9 +171,11 @@ spilhaus_frame <- function(width = 0.08,
 #' @export
 print.spilhaus_frame <- function(x, ...) {
   cat("<spilhaus_frame> width = ", x$width,
+      ", sides = ", paste(x$sides, collapse = ", "),
       ", ring = ", if (is.null(x$ring)) "NULL" else x$ring,
       ", fade = ", if (is.null(x$fade)) "NULL" else paste0("c(", x$fade[1], ", ", x$fade[2], ")"),
       ", graticule = ", x$graticule,
+      ", graticule_extend = ", x$graticule_extend,
       "\nAdd it to a ggplot after the map layers.\n", sep = "")
   invisible(x)
 }
@@ -160,11 +188,14 @@ ggplot_add.spilhaus_frame <- function(object, plot, ...) {
   # 1. replace the data of the geom_spilhaus() layers added so far with
   #    extended data. Only the data changes: mappings changed after the layer
   #    was created (e.g. by ggnewscale::new_scale_fill()) are kept.
+  layers <- list()
   for (i in seq_along(plot$layers)) {
     old <- plot$layers[[i]]
+    layers <- c(layers, list(old))
     src <- old$islemapr_source
     if (is.null(src) || isTRUE(src$framed)) next
-    framed <- frame_layer_data(src$data, src$args, fr, i)
+    framed <- frame_layer_data(src$data, src$args, fr, i,
+                               outline = has_outline(old))
     if (is.null(framed)) next
     # a fresh layer with the new data, with the settings of the old layer
     new <- do.call(geom_spilhaus, c(list(data = framed$data), framed$args))[[1]]
@@ -179,18 +210,29 @@ ggplot_add.spilhaus_frame <- function(object, plot, ...) {
       new$geom_params$cellsize <- cellsize
     }
     new$islemapr_source$framed <- TRUE
-    plot$layers[[i]] <- new
+    layers[[length(layers)]] <- new
+    # polygons: the outline is drawn by a layer of its own, without the
+    # edges where the polygons are cut
+    if (!is.null(framed$outline) && nrow(framed$outline) > 0) {
+      outline <- outline_layer(new, framed$outline)
+      new$aes_params$colour <- NA
+      layers <- c(layers, list(outline))
+    }
   }
+  plot$layers <- layers
 
   # 2. an empty layer spanning the square plus the band sets the map extent
-  plot <- ggplot2::ggplot_add(frame_extent_layer(fr$width, fr$graticule), plot,
-                              "spilhaus_frame()")
+  plot <- ggplot2::ggplot_add(
+    frame_extent_layer(fr$widths, graticule = fr$graticule,
+                       extend = fr$graticule_extend),
+    plot, "spilhaus_frame()"
+  )
 
   # 3. the fade covers everything added so far
   if (!is.null(fr$fade) || fr$edge > 0) {
     veil <- annotation_spilhaus_fade(
       start = fr$fade[1], end = fr$fade[2], colour = fr$fade_colour,
-      keep = fr$keep, edge = fr$edge, extend = fr$width,
+      keep = fr$keep, edge = fr$edge, extend = fr$widths,
       resolution = fr$resolution
     )
     plot <- ggplot2::ggplot_add(veil, plot, "spilhaus_frame()")
@@ -208,9 +250,11 @@ ggplot_add.spilhaus_frame <- function(object, plot, ...) {
 
 # Extended (and clipped) data for one geom_spilhaus() layer, with the
 # arguments to build the layer again; NULL if the layer cannot be extended.
-frame_layer_data <- function(data, args, fr, index) {
-  w <- fr$width
-  extend <- function(x) if (w > 0) spilhaus_extend(x, w) else x
+# For polygons with `outline = TRUE` also the outline: the boundary of the
+# polygons without the edges where they are cut (`outline`).
+frame_layer_data <- function(data, args, fr, index, outline = FALSE) {
+  w <- fr$widths
+  extend <- function(x) extend_data(x, w)
   if (inherits(data, "SpatVector")) {
     data <- sf::st_as_sf(data)
   }
@@ -218,7 +262,9 @@ frame_layer_data <- function(data, args, fr, index) {
   if (inherits(data, "SpatRaster")) {
     r <- data[[args$layer]]
     # the band adds area: reduce the square so the total fits `maxcell`
-    maxcell <- args$maxcell / (1 + 2 * w)^2
+    e <- band_extent(w)
+    maxcell <- args$maxcell * (2 * spilhaus_half_side)^2 /
+      ((e[["xmax"]] - e[["xmin"]]) * (e[["ymax"]] - e[["ymin"]]))
     r <- raster_to_spilhaus_rast(r, maxcell)
     r <- extend(r)
     if (!is.null(fr$ring)) {
@@ -242,13 +288,148 @@ frame_layer_data <- function(data, args, fr, index) {
             spilhaus_crs_code, " to extend them.")
     return(NULL)
   }
+  lines <- NULL
+  if (outline && all(sf::st_geometry_type(data) %in% c("POLYGON", "MULTIPOLYGON"))) {
+    lines <- extend(polygon_outline(data))
+  }
   data <- extend(data)
   if (!is.null(fr$ring)) {
     data <- spilhaus_ring(data, distance = fr$ring, extend = w, keep = fr$keep,
                           resolution = fr$resolution)
+    if (!is.null(lines)) {
+      lines <- spilhaus_ring(lines, distance = fr$ring, extend = w,
+                             keep = fr$keep, resolution = fr$resolution)
+    }
   }
-  list(data = data, args = args)
+  list(data = data, args = args, outline = lines)
 }
+
+# TRUE if the polygons of a layer are drawn with an outline (no
+# `colour = NA` and no `linewidth = 0`)
+has_outline <- function(layer) {
+  colour <- layer$aes_params$colour
+  linewidth <- layer$aes_params$linewidth
+  !(length(colour) == 1L && is.na(colour)) &&
+    !(length(linewidth) == 1L && isTRUE(linewidth == 0))
+}
+
+# The boundary of polygons (sf) as lines, without the parts on the border of
+# the Spilhaus square (where the polygons are cut by the projection, e.g.
+# world_land) and around the undefined corners of the square. Their copies
+# in the band join the lines along the coasts.
+polygon_outline <- function(x, tol = 1) {
+  h <- spilhaus_half_side
+  corners <- undefined_corners()
+  geom <- sf::st_geometry(x)
+  out <- lapply(seq_along(geom), function(i) {
+    b <- sf::st_boundary(geom[i])
+    xy <- sf::st_coordinates(b)
+    if (nrow(xy) < 2) return(sf::st_multilinestring())
+    grp <- xy[, ncol(xy)]
+    if (ncol(xy) > 3) grp <- paste(xy[, ncol(xy) - 1], grp)
+    n <- nrow(xy)
+    same <- grp[-1] == grp[-n]
+    x1 <- xy[-n, 1]; x2 <- xy[-1, 1]; y1 <- xy[-n, 2]; y2 <- xy[-1, 2]
+    on_border <- (abs(abs(x1) - h) < tol & abs(x1 - x2) < tol) |
+      (abs(abs(y1) - h) < tol & abs(y1 - y2) < tol)
+    # segments along the undefined corners
+    near <- which(same & !on_border &
+                    pmin(abs(x1), abs(y1)) > h - corner_size)
+    if (length(near) > 0) {
+      mid <- sf::st_as_sf(data.frame(x = (x1[near] + x2[near]) / 2,
+                                     y = (y1[near] + y2[near]) / 2),
+                          coords = c("x", "y"), crs = sf::st_crs(geom))
+      at_corner <- lengths(sf::st_is_within_distance(mid, corners, 1000)) > 0
+      on_border[near[at_corner]] <- TRUE
+    }
+    keep <- same & !on_border
+    if (!any(keep)) return(sf::st_multilinestring())
+    # runs of kept segments become lines
+    run <- cumsum(c(TRUE, !keep[-1] | !keep[-length(keep)]))
+    seg <- which(keep)
+    parts <- split(seg, run[seg])
+    sf::st_multilinestring(lapply(parts, function(s) {
+      xy[c(s, s[length(s)] + 1), 1:2, drop = FALSE]
+    }))
+  })
+  sf::st_geometry(x) <- sf::st_sfc(out, crs = sf::st_crs(geom))
+  x[!sf::st_is_empty(x), ]
+}
+
+# Size of the area at each corner of the square that is searched for
+# undefined parts (metres)
+corner_size <- 1500000
+
+# The undefined corners of the Spilhaus square: the parts of the square
+# that are neither land nor ocean in world_land and world_ocean (sfc).
+undefined_corners <- function() {
+  cached("undefined_corners", function() {
+    h <- spilhaus_half_side
+    crs <- sf::st_crs(spilhaus_crs_code)
+    covered <- c(sf::st_geometry(islemapR::world_land),
+                 sf::st_geometry(islemapR::world_ocean))
+    out <- list()
+    for (sx in c(-1, 1)) for (sy in c(-1, 1)) {
+      box <- sf::st_as_sfc(sf::st_bbox(c(
+        xmin = min(sx * h, sx * (h - corner_size)),
+        xmax = max(sx * h, sx * (h - corner_size)),
+        ymin = min(sy * h, sy * (h - corner_size)),
+        ymax = max(sy * h, sy * (h - corner_size))
+      ), crs = crs))
+      part <- suppressWarnings(sf::st_intersection(covered, box))
+      hole <- sf::st_difference(box, sf::st_union(part))
+      out <- c(out, list(hole))
+    }
+    sf::st_union(do.call(c, out))
+  })
+}
+
+# A layer drawing the outline lines of a polygon layer (`polygons`) with the
+# same settings and the default outline of polygons
+outline_layer <- function(polygons, outline) {
+  layer <- ggplot2::layer_sf(
+    geom = GeomSpilhausOutline, stat = "sf", data = outline,
+    mapping = ggplot2::aes(), position = "identity",
+    inherit.aes = FALSE, show.legend = FALSE
+  )
+  for (field in c("mapping", "stat", "position", "geom_params",
+                  "stat_params", "show.legend", "inherit.aes")) {
+    layer[[field]] <- polygons[[field]]
+  }
+  layer$aes_params <- polygons$aes_params[setdiff(names(polygons$aes_params),
+                                                  "fill")]
+  if (utils::packageVersion("ggplot2") < "4.0.0") {
+    # older ggplot2 has no theme defaults: those of geom_sf() polygons
+    layer$aes_params$colour <- layer$aes_params$colour %||% "grey35"
+    layer$aes_params$linewidth <- layer$aes_params$linewidth %||% 0.2
+  }
+  layer
+}
+
+# geom_sf() for the outlines of polygons (internal): lines with the default
+# colour and line width of polygon outlines instead of those of lines.
+GeomSpilhausOutline <- ggplot2::ggproto(
+  "GeomSpilhausOutline", ggplot2::GeomSf,
+  use_defaults = function(self, data, params = list(), modifiers = ggplot2::aes(),
+                          default_aes = NULL, theme = NULL, ...) {
+    parent <- ggplot2::ggproto_parent(ggplot2::GeomSf, self)
+    if (utils::packageVersion("ggplot2") < "4.0.0") {
+      return(parent$use_defaults(data, params, modifiers))
+    }
+    geom <- data$geometry
+    lines <- !is.null(geom) && !is.character(geom) && nrow(data) > 0
+    if (lines) {
+      # GeomSf chooses the defaults by geometry type; "other" = polygons
+      data$geometry <- rep("other", nrow(data))
+    }
+    data <- parent$use_defaults(data, params, modifiers,
+                                default_aes = default_aes, theme = theme, ...)
+    if (lines) {
+      data$geometry <- geom
+    }
+    data
+  }
+)
 
 # A one-layer SpatRaster in ESRI:54099 with at most about `maxcell` cells.
 # Rasters in other CRS are projected to the Spilhaus square.
@@ -267,15 +448,21 @@ raster_to_spilhaus_rast <- function(r, maxcell) {
   spilhaus_project(r, res = 2 * spilhaus_half_side / floor(sqrt(maxcell)))
 }
 
-# Empty sf layer with two corner points: square plus band of `width`. Its
-# column `islemapr_graticule_band` tells coord_spilhaus() to continue the
-# graticule in the band.
-frame_extent_layer <- function(width, graticule = FALSE) {
-  h <- spilhaus_half_side * (1 + 2 * width)
-  corners <- sf::st_sf(islemapr_graticule_band = graticule, geometry = sf::st_sfc(
-    sf::st_point(c(-h, -h)), sf::st_point(c(h, h)),
-    crs = sf::st_crs(spilhaus_crs_code)
-  ))
+# Empty sf layer with two corner points: square plus the bands of `width`
+# (see band_widths()). Its columns tell coord_spilhaus() to draw no
+# graticule (`islemapr_graticule_off`) or to continue it in the band
+# (`islemapr_graticule_band`).
+frame_extent_layer <- function(width, graticule = TRUE, extend = TRUE) {
+  e <- band_extent(width)
+  corners <- sf::st_sf(
+    islemapr_graticule_band = graticule && extend,
+    islemapr_graticule_off = !graticule,
+    geometry = sf::st_sfc(
+      sf::st_point(c(e[["xmin"]], e[["ymin"]])),
+      sf::st_point(c(e[["xmax"]], e[["ymax"]])),
+      crs = sf::st_crs(spilhaus_crs_code)
+    )
+  )
   ggplot2::layer_sf(
     geom = ggplot2::GeomBlank, stat = "sf", data = corners,
     mapping = ggplot2::aes(), position = "identity",

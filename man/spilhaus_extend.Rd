@@ -4,7 +4,7 @@
 \alias{spilhaus_extend}
 \title{Extend Spilhaus data beyond the edges of the square}
 \usage{
-spilhaus_extend(x, width = 0.08)
+spilhaus_extend(x, width = 0.08, sides = c("left", "right", "bottom", "top"))
 }
 \arguments{
 \item{x}{Data in \code{ESRI:54099}: an \code{sf} or \code{sfc} object, a
@@ -12,6 +12,9 @@ spilhaus_extend(x, width = 0.08)
 
 \item{width}{Width of the band around the square, as fraction of the side
 length (e.g. \code{0.08} = 8 \%, about 2 700 km).}
+
+\item{sides}{Sides of the square that get a band: one or more of
+\code{"left"}, \code{"right"}, \code{"bottom"} and \code{"top"}. By default all four.}
 }
 \value{
 An object of the same class as \code{x} (\code{sf} for \code{SpatVector}),
@@ -38,6 +41,9 @@ ggplot() +
   geom_spilhaus(data = ocean, fill = "#D6F1FA", colour = NA) +
   geom_spilhaus(data = land, fill = "grey85", colour = NA) +
   coord_spilhaus(expand = FALSE)
+
+# only to the left and to the bottom
+ocean_lb <- spilhaus_extend(world_ocean, sides = c("left", "bottom"))
 
 # rasters, e.g. the standard bathymetry
 bathymetry <- spilhaus_extend(world_elevation("bathymetry"))

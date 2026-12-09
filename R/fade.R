@@ -18,7 +18,9 @@
 # keep:       names of world_regions that are never faded, or NULL
 # edge:       width of an additional fade along the border of the map, as
 #             fraction of the side length; 0 keeps a sharp border
-# extend:     width of the band around the square, as in spilhaus_extend()
+# extend:     width of the band around the square, as in spilhaus_extend():
+#             one number for all sides or the widths of each side (see
+#             band_widths())
 # resolution: approximate cell size of the veil in metres
 #
 # annotation_spilhaus_fade() returns a ggplot2::annotation_raster() layer,
@@ -67,7 +69,7 @@ spilhaus_fade_mask <- function(start = 300000,
   if (edge >= 0.5) {
     stop("`edge` must be smaller than 0.5.", call. = FALSE)
   }
-  check_number(extend, "extend", max = 0.5)
+  check_number(max(extend), "extend", max = 0.5)
   check_number(resolution, "resolution", min = 100)
   check_keep(keep)
 
@@ -89,10 +91,13 @@ spilhaus_fade_mask <- function(start = 300000,
   }
 
   if (edge > 0) {
-    # distance to the nearest border of the map, as fraction of its side
-    h <- terra::xmax(template)
+    # distance to the nearest border of the map, as fraction of its longer
+    # side; negative in the cells beyond the border
+    map <- band_extent(extend)
     xy <- terra::crds(template, na.rm = FALSE)
-    border <- (h - pmax(abs(xy[, 1]), abs(xy[, 2]))) / (2 * h)
+    border <- pmin(xy[, 1] - map[["xmin"]], map[["xmax"]] - xy[, 1],
+                   xy[, 2] - map[["ymin"]], map[["ymax"]] - xy[, 2]) /
+      max(map[["xmax"]] - map[["xmin"]], map[["ymax"]] - map[["ymin"]])
     e <- pmin(pmax(1 - border / edge, 0), 1)
     e <- e * e * (3 - 2 * e)
     edge_r <- template

@@ -98,3 +98,29 @@ test_that("extended rasters have no empty row or column along the edges", {
     expect_equal(sum(is.na(v[sel])), 0, label = side)
   }
 })
+
+test_that("the world ocean does not depend on the resolution", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  seas <- st_spilhaus(sf::st_as_sf(
+    data.frame(name = c("Mediterranean", "Black Sea", "Baltic", "Caspian"),
+               lon = c(18, 34, 20, 50), lat = c(35, 43, 58, 42)),
+    coords = c("lon", "lat"), crs = 4326
+  ))
+  xy <- sf::st_coordinates(seas)
+  for (res in c(30000, 60000, 90000)) {
+    od <- ocean_distance(0.05, res)
+    d <- terra::extract(od$dist, xy)[, 1]
+    expect_equal(d[1:3], c(0, 0, 0), info = res)  # part of the world ocean
+    expect_gt(d[4], 0)                            # Caspian Sea is not
+  }
+})
+
+test_that("band_widths and band_extent describe the bands", {
+  w <- band_widths(0.1, c("left", "top"))
+  expect_equal(unname(w), c(0.1, 0, 0, 0.1))
+  expect_equal(names(w), c("left", "right", "bottom", "top"))
+  expect_identical(band_widths(w), w)
+  h <- spilhaus_half_side
+  expect_equal(unname(band_extent(w)), c(-1.2 * h, h, -h, 1.2 * h))
+  expect_named(spilhaus_bands(w), c("left", "top"))
+})

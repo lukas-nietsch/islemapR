@@ -20,6 +20,9 @@ test_that("spilhaus_frame validates its arguments", {
   expect_error(spilhaus_frame(fade = c(900000, 300000)), "start < end")
   expect_error(spilhaus_frame(keep = "Atlantis"), "Unknown region")
   expect_error(spilhaus_frame(fade_colour = "notacolour"), "single colour")
+  expect_error(spilhaus_frame(sides = "north"), "`sides` must be")
+  expect_error(spilhaus_frame(graticule = NA), "`graticule` must be TRUE")
+  expect_error(spilhaus_frame(graticule_extend = "yes"), "`graticule_extend`")
   expect_s3_class(spilhaus_frame(), "spilhaus_frame")
 })
 
@@ -52,8 +55,8 @@ test_that("spilhaus_frame sets the extent and coord, fade is off by default", {
     geom_spilhaus(data = world_land) +
     spilhaus_frame(width = 0.05)
 
-  expect_length(p$layers, 2)  # land + extent, no fade layer
-  expect_equal(max(abs(data_extent(p$layers[[2]]))), h * 1.1)
+  expect_length(p$layers, 3)  # land + its outline + extent, no fade layer
+  expect_equal(max(abs(data_extent(p$layers[[3]]))), h * 1.1)
   expect_s3_class(p$coordinates, "CoordSpilhaus")
   expect_false(p$coordinates$expand)
 
@@ -65,7 +68,7 @@ test_that("spilhaus_frame sets the extent and coord, fade is off by default", {
   p3 <- ggplot2::ggplot() +
     geom_spilhaus(data = world_land) +
     spilhaus_frame(width = 0.05, fade = c(300000, 800000), resolution = 100000)
-  expect_length(p3$layers, 3)
+  expect_length(p3$layers, 4)
 })
 
 test_that("spilhaus_frame clips polygons to the ring and keeps the original plot", {
@@ -118,7 +121,7 @@ test_that("spilhaus_frame with width = 0 only clips and fades", {
     geom_spilhaus(data = world_land) +
     spilhaus_frame(width = 0, fade = c(300000, 800000), resolution = 100000)
   expect_lte(max(abs(data_extent(p$layers[[1]]))), h * 1.0001)
-  expect_length(p$layers, 3)
+  expect_length(p$layers, 4)
 })
 
 test_that("spilhaus_frame hints at metres for tiny distances", {
@@ -178,4 +181,68 @@ test_that("graticule copies continue the lines across the edge", {
   # every line end at the edge has a band line end nearby
   d <- apply(inside, 1, function(p) min(sqrt(colSums((t(band) - p)^2))))
   expect_lt(max(d), 1.5e5)
+})
+
+test_that("spilhaus_frame extends only the selected sides", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  p <- ggplot2::ggplot() +
+    geom_spilhaus(data = world_land, colour = NA) +
+    spilhaus_frame(width = 0.1, sides = c("left", "bottom"))
+  ext <- data_extent(p$layers[[2]])  # xmin, ymin, xmax, ymax
+  expect_equal(ext, c(-h * 1.2, -h * 1.2, h, h))
+  land <- data_extent(p$layers[[1]])
+  expect_lt(land[1], -h)          # copies on the left
+  expect_lt(land[2], -h)          # and at the bottom
+  expect_lte(land[3], h * 1.0001) # nothing on the right
+  expect_lte(land[4], h * 1.0001) # nor at the top
+})
+
+test_that("spilhaus_extend validates and uses `sides`", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  expect_error(spilhaus_extend(world_land, sides = c("left", "up")), "`sides`")
+  r <- terra::rast(terra::ext(-h, h, -h, h), nrows = 20, ncols = 20,
+                   crs = "ESRI:54099", vals = 1)
+  out <- spilhaus_extend(r, width = 0.1, sides = "top")
+  e <- as.vector(terra::ext(out))
+  expect_equal(unname(e), c(-h, h, -h, h * 1.2), tolerance = 1e-6)
+})
+
+test_that("graticule = FALSE removes the graticule completely", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  p <- ggplot2::ggplot() +
+    geom_spilhaus(data = world_land, colour = NA) +
+    spilhaus_frame(width = 0.05, graticule = FALSE)
+  pp <- ggplot2::ggplot_build(p)$layout$panel_params[[1]]
+  expect_equal(nrow(pp$graticule), 0)
+})
+
+test_that("graticule_extend = FALSE keeps the graticule inside the square", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  p <- ggplot2::ggplot() +
+    geom_spilhaus(data = world_land, colour = NA) +
+    spilhaus_frame(width = 0.05, graticule_extend = FALSE)
+  g <- ggplot2::ggplot_build(p)$layout$panel_params[[1]]$graticule
+  expect_gt(nrow(g), 0)
+  expect_false(any(g$band))
+})
+
+test_that("polygon outlines leave out the cut edges", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  out <- polygon_outline(world_land)
+  xy <- sf::st_coordinates(out)
+  # no segment runs along the border of the square
+  n <- nrow(xy)
+  same <- xy[-1, "L1"] == xy[-n, "L1"] & xy[-1, "L2"] == xy[-n, "L2"]
+  along <- same & ((abs(abs(xy[-n, "X"]) - h) < 1 & xy[-1, "X"] == xy[-n, "X"]) |
+                     (abs(abs(xy[-n, "Y"]) - h) < 1 & xy[-1, "Y"] == xy[-n, "Y"]))
+  expect_false(any(along))
+
+  # spilhaus_frame() draws the outline as its own layer
+  p <- ggplot2::ggplot() +
+    geom_spilhaus(data = world_land, fill = "grey80") +
+    spilhaus_frame(width = 0.05)
+  expect_true(is.na(p$layers[[1]]$aes_params$colour))
+  expect_s3_class(p$layers[[2]]$geom, "GeomSpilhausOutline")
+  expect_true(all(sf::st_geometry_type(p$layers[[2]]$data) %in%
+                    c("LINESTRING", "MULTILINESTRING")))
 })

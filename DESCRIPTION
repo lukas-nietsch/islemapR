@@ -1,7 +1,7 @@
 Package: islemapR
 Type: Package
 Title: Maps for Island Biogeography and Oceanography
-Version: 1.05
+Version: 1.06
 Authors@R: 
     person("Lukas", "Nietsch",
            email = "lukas.nietsch@uni-bayreuth.de",
@@ -22,7 +22,8 @@ Imports:
     rlang,
     scales,
     sf,
-    terra
+    terra,
+    utils
 Suggests:
     ggnewscale,
     ggrepel,

@@ -169,50 +169,45 @@ test_that("graticule breaks and labels follow the ggplot2 scales", {
 
 # Graticule: splitting and inline labels --------------------------------------
 
-test_that("split_graticule cuts lines at jumps and keeps attributes", {
-  line <- sf::st_linestring(rbind(
-    cbind(seq(0, 0.4, by = 0.01), 0.5),   # left part
-    cbind(seq(0.8, 1, by = 0.01), 0.5)    # right part after a jump
-  ))
-  grat <- sf::st_sf(
-    type = "N", degree = 0, degree_label = "0",
-    x_start = 0, y_start = 0.5, angle_start = 0,
-    x_end = 1, y_end = 0.5, angle_end = 0,
-    geometry = sf::st_sfc(line)
-  )
-  out <- split_graticule(grat)
-  expect_equal(nrow(out), 2)
-  expect_equal(out$x_end, c(0.4, 1))
-  expect_equal(out$x_start, c(0, 0.8))
-  expect_identical(out$degree_label, c("0", "0"))
+test_that("graticule lines end on the border, at a pole or are closed", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  h <- spilhaus_half_side
+  g <- spilhaus_graticule_lines(seq(-180, 150, by = 30), seq(-80, 80, by = 10))
+  expect_setequal(unique(g$type), c("E", "N"))
+  poles <- sf::sf_project("EPSG:4326", "ESRI:54099", rbind(c(0, -90), c(0, 90)))
+  corners <- undefined_corners()
+  for (i in seq_len(nrow(g))) {
+    p <- unclass(g$geometry[[i]])
+    closed <- all(p[1, ] == p[nrow(p), ])
+    if (closed) next
+    for (end in list(p[1, ], p[nrow(p), ])) {
+      on_border <- max(abs(end)) == h
+      at_pole <- min(sqrt(colSums((t(poles) - end)^2))) < 1
+      in_corner <- lengths(sf::st_is_within_distance(
+        sf::st_sfc(sf::st_point(end), crs = sf::st_crs(corners)), corners, 1000
+      )) > 0
+      expect_true(on_border || at_pole || in_corner,
+                  info = paste(g$type[i], g$degree[i]))
+    }
+  }
 })
 
-test_that("split_graticule keeps continuous lines intact", {
-  line <- sf::st_linestring(cbind(seq(0, 1, by = 0.01), sin(seq(0, 1, by = 0.01))))
-  grat <- sf::st_sf(type = "E", degree = 10, degree_label = "10",
-                    geometry = sf::st_sfc(line))
-  expect_equal(nrow(split_graticule(grat)), 1)
-  expect_equal(nrow(split_graticule(grat[0, ])), 0)
+test_that("graticule lines have no jumps across the map", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  g <- spilhaus_graticule_lines(seq(-180, 150, by = 30), seq(-80, 80, by = 20))
+  # a jump would be a long straight segment; the longest real segments run
+  # into the singular corners of the square
+  seg <- unlist(lapply(g$geometry, function(l) sqrt(rowSums(diff(unclass(l))^2))))
+  expect_lt(sum(seg > 2e6), 4)
 })
 
-test_that("split_graticule removes pieces that run back (reversals)", {
-  # a line to the border and back onto itself, as left by st_graticule()
-  # the last segment is only 3x as long as the others, so it is no jump
-  xy <- rbind(cbind(seq(0.5, 0.9, by = 0.02), 0.5), c(0.92, 0.49), c(0.86, 0.505))
-  grat <- sf::st_sf(type = "E", degree = 120, degree_label = "120",
-                    geometry = sf::st_sfc(sf::st_linestring(xy)))
-  out <- split_graticule(grat)
-  expect_equal(nrow(out), 1)
-  end <- sf::st_coordinates(out)[, "X"]
-  expect_equal(end[length(end)], 0.92)
-})
-
-test_that("split_graticule drops two-point leftovers on the same line", {
-  main <- sf::st_linestring(cbind(seq(0, 0.6, by = 0.02), 0.5))
-  stub <- sf::st_linestring(rbind(c(1, 0.2), c(0.3, 0.5)))  # ends on `main`
-  grat <- sf::st_sf(type = "E", degree = 120, degree_label = "120",
-                    geometry = sf::st_sfc(main, stub))
-  expect_equal(nrow(split_graticule(grat)), 1)
+test_that("snap_to_border moves points near the border onto it", {
+  h <- spilhaus_half_side
+  xy <- rbind(c(h - 500, 0), c(0, -(h - 10)), c(1e6, 2e6))
+  out <- snap_to_border(xy)
+  expect_equal(out[1, ], c(h, 0))
+  expect_equal(out[2, ], c(0, -h))
+  expect_equal(out[3, ], c(1e6, 2e6))
 })
 
 test_that("the graticule of a full map has no reversals or leftovers", {
@@ -250,7 +245,9 @@ test_that("zoomed graticules follow their lines, without jump pieces", {
       ll <- sf::sf_project("ESRI:54099", "OGC:CRS84", m, keep = TRUE,
                            warn = FALSE)
       on_line <- if (g$type[i] == "E") ll[, 1] else ll[, 2]
-      # every vertex lies on its meridian / parallel
+      # every vertex lies on its meridian / parallel (at the poles, the
+      # longitude is undefined)
+      on_line[abs(ll[, 2]) > 89.99] <- NA
       diff <- ((on_line - g$degree[i] + 180) %% 360) - 180  # 180 = -180
       expect_true(all(abs(diff) < 0.01, na.rm = TRUE),
                   info = paste(g$type[i], g$degree[i]))

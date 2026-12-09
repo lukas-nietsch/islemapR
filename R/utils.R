@@ -32,6 +32,15 @@ check_number <- function(x, name, min = 0, max = Inf) {
        describe_value(x), ".", hint, call. = FALSE)
 }
 
+# Stop unless `x` is TRUE or FALSE
+check_flag <- function(x, name) {
+  if (!is.logical(x) || length(x) != 1L || is.na(x)) {
+    stop("`", name, "` must be TRUE or FALSE, not ", describe_value(x), ".",
+         call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
 # Session cache for slow intermediate results (e.g. the distance to the ocean).
 # Values live in memory until R is restarted.
 islemapr_cache <- new.env(parent = emptyenv())

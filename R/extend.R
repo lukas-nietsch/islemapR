@@ -11,6 +11,8 @@
 #'   `terra::SpatVector` (returned as `sf`) or a `terra::SpatRaster`.
 #' @param width Width of the band around the square, as fraction of the side
 #'   length (e.g. `0.08` = 8 %, about 2 700 km).
+#' @param sides Sides of the square that get a band: one or more of
+#'   `"left"`, `"right"`, `"bottom"` and `"top"`. By default all four.
 #'
 #' @return An object of the same class as `x` (`sf` for `SpatVector`),
 #'   covering the square plus the band. For `sf`, lines and polygons of the
@@ -31,6 +33,9 @@
 #'   geom_spilhaus(data = land, fill = "grey85", colour = NA) +
 #'   coord_spilhaus(expand = FALSE)
 #'
+#' # only to the left and to the bottom
+#' ocean_lb <- spilhaus_extend(world_ocean, sides = c("left", "bottom"))
+#'
 #' # rasters, e.g. the standard bathymetry
 #' bathymetry <- spilhaus_extend(world_elevation("bathymetry"))
 #' ggplot() +
@@ -39,11 +44,19 @@
 #'   geom_spilhaus(data = land, fill = "grey85", colour = NA) +
 #'   coord_spilhaus(expand = FALSE)
 #' }
-spilhaus_extend <- function(x, width = 0.08) {
+spilhaus_extend <- function(x, width = 0.08,
+                            sides = c("left", "right", "bottom", "top")) {
   check_number(width, "width", max = 0.5)
   if (width == 0) {
     stop("`width` must be a single number between 0 and 0.5, not 0.", call. = FALSE)
   }
+  extend_data(x, band_widths(width, check_sides(sides)))
+}
+
+# spilhaus_extend() with the band widths of each side (internal; see
+# band_widths()). Sides with width 0 get no band.
+extend_data <- function(x, width) {
+  width <- band_widths(width)
   if (inherits(x, "SpatRaster")) {
     return(extend_raster(x, width))
   }
@@ -75,19 +88,54 @@ spilhaus_copies <- function() {
   )
 }
 
-# Band polygons (outside the square, without the corners)
+spilhaus_sides <- c("left", "right", "bottom", "top")
+
+# Stop unless `sides` names sides of the square; returns them without
+# duplicates
+check_sides <- function(sides) {
+  if (!is.character(sides) || length(sides) == 0 || anyNA(sides) ||
+      !all(sides %in% spilhaus_sides)) {
+    stop("`sides` must be one or more of \"left\", \"right\", \"bottom\" ",
+         "and \"top\", not ", describe_value(sides), ".", call. = FALSE)
+  }
+  unique(sides)
+}
+
+# Width of the band on each side of the square (named vector left, right,
+# bottom, top; fraction of the side length). `width` is one number for the
+# `sides` (the others get 0) or already such a vector.
+band_widths <- function(width, sides = spilhaus_sides) {
+  if (length(width) == 4L && setequal(names(width), spilhaus_sides)) {
+    return(width[spilhaus_sides])
+  }
+  w <- stats::setNames(numeric(4), spilhaus_sides)
+  w[sides] <- width
+  w
+}
+
+# Extent of the square plus its bands in metres: c(xmin, xmax, ymin, ymax)
+band_extent <- function(width) {
+  h <- spilhaus_half_side
+  w <- band_widths(width) * 2 * h
+  c(xmin = -h - w[["left"]], xmax = h + w[["right"]],
+    ymin = -h - w[["bottom"]], ymax = h + w[["top"]])
+}
+
+# Band polygons (outside the square, without the corners), only for the
+# sides with a band
 spilhaus_bands <- function(width) {
   h <- spilhaus_half_side
-  w <- width * 2 * h
+  w <- band_widths(width) * 2 * h
   box <- function(x1, x2, y1, y2) {
     sf::st_polygon(list(rbind(c(x1, y1), c(x2, y1), c(x2, y2), c(x1, y2), c(x1, y1))))
   }
-  list(
-    left   = box(-h - w, -h, -h, h),
-    right  = box(h, h + w, -h, h),
-    bottom = box(-h, h, -h - w, -h),
-    top    = box(-h, h, h, h + w)
+  bands <- list(
+    left   = box(-h - w[["left"]], -h, -h, h),
+    right  = box(h, h + w[["right"]], -h, h),
+    bottom = box(-h, h, -h - w[["bottom"]], -h),
+    top    = box(-h, h, h, h + w[["top"]])
   )
+  bands[w > 0]
 }
 
 extend_sf <- function(x, width) {
@@ -98,7 +146,7 @@ extend_sf <- function(x, width) {
   is_point <- all(sf::st_geometry_type(geom) %in% c("POINT", "MULTIPOINT"))
 
   parts <- list()
-  for (side in names(copies)) {
+  for (side in names(bands)) {
     cp <- copies[[side]]
     g <- sf::st_set_crs(geom * cp$m + cp$shift, crs)
     band <- sf::st_sfc(bands[[side]], crs = crs)
@@ -143,8 +191,8 @@ extend_sf <- function(x, width) {
 
 extend_raster <- function(x, width) {
   h <- spilhaus_half_side
-  w <- width * 2 * h
-  out <- terra::extend(x, terra::ext(-h - w, h + w, -h - w, h + w))
+  e <- band_extent(width)
+  out <- terra::extend(x, terra::ext(e[["xmin"]], e[["xmax"]], e[["ymin"]], e[["ymax"]]))
   xy <- terra::xyFromCell(out, seq_len(terra::ncell(out)))
   X <- xy[, 1]
   Y <- xy[, 2]
@@ -180,13 +228,15 @@ extend_raster <- function(x, width) {
 # interiors of the continents, inland seas and lakes, and remote pieces of
 # land and sea at the edges of the square.
 #
-# The ring is computed on a raster of `resolution` metres from world_ocean
-# (extended by `extend`, see spilhaus_extend()). Distances are measured in the
-# Spilhaus plane.
+# Which seas belong to the world ocean is decided on the polygons of
+# world_ocean (see connected_ocean()), the distances on a raster of
+# `resolution` metres. Distances are measured in the Spilhaus plane.
 #
 # x:          sf, sfc, SpatVector (returned as sf) or SpatRaster in ESRI:54099
 # distance:   width of the land ring in metres
-# extend:     width of the band around the square, as in spilhaus_extend()
+# extend:     width of the band around the square, as in spilhaus_extend():
+#             one number for all sides or the widths of each side (see
+#             band_widths())
 # keep:       names of world_regions kept completely, or NULL
 # resolution: cell size in metres for computing the ring
 #
@@ -216,39 +266,73 @@ spilhaus_ring_area <- function(distance = 1000000, extend = 0.08,
                                keep = c("Africa", "Australia", "Antarctica"),
                                resolution = 25000) {
   r <- ring_raster(distance, extend, keep, resolution)
-  key <- paste("ring_area", distance, extend, paste(keep, collapse = "|"), resolution)
+  key <- paste("ring_area", distance, width_key(extend),
+               paste(keep, collapse = "|"), resolution)
   cached(key, function() {
     p <- sf::st_as_sf(terra::as.polygons(r, dissolve = TRUE))
     sf::st_sf(geometry = sf::st_cast(sf::st_make_valid(sf::st_geometry(p)), "MULTIPOLYGON"))
   })
 }
 
-# Raster template covering the square plus the band, with an exact extent
-spilhaus_template <- function(width, resolution) {
-  spilhaus_template_raster(resolution, width)
+# Text for the cache keys: the widths of the four bands
+width_key <- function(width) {
+  paste(band_widths(width), collapse = "/")
 }
 
-# Connected world ocean (largest patch) and the distance to it in metres.
-# Cached for the session: it is the slowest step and the same for all layers
-# and the fade of a plot.
+# Raster template covering the square plus the bands, with cells of about
+# `resolution` metres that fit the square exactly. It reaches one cell
+# beyond the map on every side, so a fade made from it covers the map up to
+# its border.
+spilhaus_template <- function(width, resolution) {
+  h <- spilhaus_half_side
+  res <- 2 * h / max(2L, as.integer(round(2 * h / resolution)))
+  cells <- ceiling(band_widths(width) * 2 * h / res - 1e-9) + 1
+  terra::rast(
+    terra::ext(-h - cells[["left"]] * res, h + cells[["right"]] * res,
+               -h - cells[["bottom"]] * res, h + cells[["top"]] * res),
+    resolution = res, crs = spilhaus_crs_code
+  )
+}
+
+# Points in the Black Sea and the Sea of Azov: they count as part of the
+# world ocean (in world_ocean, the Bosporus and the Kerch Strait are too
+# narrow to connect them)
+connected_seas <- data.frame(name = c("Black Sea", "Sea of Azov"),
+                             lon = c(34, 36.5), lat = c(43, 46))
+
+# The world ocean as polygons (sfc, ESRI:54099), extended by `width`: the
+# largest polygon of world_ocean, with all seas connected to it (e.g. the
+# Mediterranean) and the seas in `connected_seas`. Inland seas such as the
+# Caspian Sea and lakes are not part of it. Taken from the polygons, it does
+# not depend on the resolution of a raster: narrow straits such as
+# Gibraltar stay open.
+connected_ocean <- function(width) {
+  cached(paste("connected_ocean", width_key(width)), function() {
+    ocean <- extend_data(islemapR::world_ocean, width)
+    parts <- sf::st_cast(sf::st_union(sf::st_geometry(ocean)), "POLYGON")
+    main <- which.max(as.numeric(sf::st_area(parts)))
+    seas <- sf::st_as_sf(connected_seas, coords = c("lon", "lat"), crs = 4326)
+    seas <- sf::st_transform(seas, sf::st_crs(parts))
+    extra <- unlist(sf::st_intersects(seas, parts))
+    sf::st_union(parts[unique(c(main, extra))])
+  })
+}
+
+# The world ocean on a raster (1 ocean, NA elsewhere) and the distance to it
+# in metres. Cached for the session: it is the slowest step and the same for
+# all layers and the fade of a plot.
 ocean_distance <- function(width, resolution) {
-  cached(paste("ocean_distance", width, resolution),
+  cached(paste("ocean_distance", width_key(width), resolution),
          function() compute_ocean_distance(width, resolution))
 }
 
 compute_ocean_distance <- function(width, resolution) {
   template <- spilhaus_template(width, resolution)
-  ocean <- islemapR::world_ocean
-  if (width > 0) ocean <- spilhaus_extend(ocean, width)
-  oc <- terra::rasterize(terra::vect(ocean), template)
-  p <- terra::patches(oc, directions = 8)
-  fq <- terra::freq(p)
-  main <- fq$value[which.max(fq$count)]
-  main_ocean <- terra::ifel(p == main, 1, NA)
+  ocean <- terra::rasterize(terra::vect(connected_ocean(width)), template)
   list(
     template = template,
-    ocean = main_ocean,
-    dist = terra::distance(main_ocean)
+    ocean = ocean,
+    dist = terra::distance(ocean)
   )
 }
 
@@ -256,10 +340,11 @@ compute_ocean_distance <- function(width, resolution) {
 # NA outside
 ring_raster <- function(distance, width, keep, resolution) {
   check_number(distance, "distance")
-  check_number(width, "extend", max = 0.5)
+  check_number(max(width), "extend", max = 0.5)
   check_number(resolution, "resolution", min = 100)
   check_keep(keep)
-  key <- paste("ring", distance, width, paste(keep, collapse = "|"), resolution)
+  key <- paste("ring", distance, width_key(width), paste(keep, collapse = "|"),
+               resolution)
   cached(key, function() {
     od <- ocean_distance(width, resolution)
     inside <- od$dist <= distance
@@ -286,6 +371,6 @@ check_keep <- function(keep) {
 kept_raster <- function(keep, width, template) {
   regions <- islemapR::world_regions
   kept <- regions[regions$region %in% keep, ]
-  if (width > 0) kept <- spilhaus_extend(kept, width)
+  kept <- extend_data(kept, width)
   terra::rasterize(terra::vect(kept), template)
 }

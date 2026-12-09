@@ -6,19 +6,27 @@
 \usage{
 spilhaus_frame(
   width = 0.08,
+  sides = c("left", "right", "bottom", "top"),
   ring = NULL,
   fade = NULL,
   fade_colour = "white",
   edge = 0,
   keep = c("Africa", "Australia", "Antarctica"),
   resolution = 25000,
-  graticule = TRUE
+  graticule = TRUE,
+  graticule_extend = TRUE
 )
 }
 \arguments{
 \item{width}{Width of the band around the square, as fraction of its side
 length (\code{0.08} = 8 \%, about 2 700 km). Between 0 and 0.5; \code{0} shows
 only the square, e.g. to use just \code{ring} or \code{fade}.}
+
+\item{sides}{Sides of the square that get a band: one or more of
+\code{"left"}, \code{"right"}, \code{"bottom"} and \code{"top"}, e.g.
+\code{sides = c("left", "bottom")}. By default all four. The map shows only
+the square plus these bands, so it is no longer square if some sides
+are left out.}
 
 \item{ring}{Width of the ring of coastal land in metres, e.g. \code{1000000}
 (1 000 km). Land
@@ -42,12 +50,17 @@ Australia and Antarctica.}
 
 \item{resolution}{Cell size in metres used to compute the ring and the
 fade, e.g. \code{25000} (25 km).
-Smaller values give smoother outlines but take longer.}
+Smaller values give smoother outlines but take longer. Which seas count
+as part of the world ocean does not depend on it: it is taken from the
+polygons of \link{world_ocean}, plus the Black Sea and the Sea of Azov.}
 
-\item{graticule}{If \code{TRUE} (default), the graticule (lines of longitude
-and latitude) continues into the band, like the coasts. The labels stay
-inside the square. \code{FALSE} ends the graticule at the border of the
-square.}
+\item{graticule}{If \code{TRUE} (default), the map has a graticule (lines of
+longitude and latitude). \code{FALSE} removes it completely.}
+
+\item{graticule_extend}{If \code{TRUE} (default), the graticule continues into
+the band, like the coasts. The labels stay inside the square. \code{FALSE}
+ends the graticule at the border of the square. Ignored if
+\code{graticule = FALSE}.}
 }
 \value{
 An object that changes a ggplot when added with \code{+}.
@@ -56,17 +69,24 @@ An object that changes a ggplot when added with \code{+}.
 The Spilhaus square tiles the plane: oceans and coastlines that are cut by
 its edges continue on another edge. \code{spilhaus_frame()} shows this
 continuation in a band around the square, so the map is framed by the
-surrounding coasts instead of a hard border. Optionally it
+surrounding coasts instead of a hard border. The band can be added on all
+four sides of the square or only on some of them (\code{sides}).
 }
 \details{
+Optionally, \code{spilhaus_frame()} can also:
 \itemize{
-\item keeps only a \strong{ring} of coastal land around the world ocean and removes
+\item keep only a \strong{ring} of coastal land around the world ocean and remove
 the interiors of the continents (\code{ring}), and
-\item \strong{fades} the land towards the edges of the map (\code{fade}, \code{edge}).
+\item \strong{fade} the land towards the edges of the map (\code{fade}, \code{edge}).
 }
 
 The graticule (lines of longitude and latitude) continues into the band as
-well (\code{graticule = TRUE}); its labels stay inside the square.
+well (\code{graticule_extend = TRUE}); its labels stay inside the square.
+\code{graticule = FALSE} removes the graticule completely.
+
+Outlines of polygons (e.g. the coastlines of \link{world_land}) are only drawn
+along real coasts, not where the polygons are cut at the edges of the
+band or at the empty corners.
 }
 \section{Order of the layers}{
 
@@ -119,6 +139,13 @@ ggplot() +
   spilhaus_frame(width = 0.08, ring = 1200000, fade = c(300000, 900000)) +
   geom_spilhaus(data = sites, colour = "firebrick") +
   theme_void()
+
+# band only on the left and at the bottom, without graticule
+ggplot() +
+  geom_spilhaus(data = world_ocean, fill = "#D6F1FA", colour = NA) +
+  geom_spilhaus(data = world_land, fill = "grey85") +
+  spilhaus_frame(width = 0.1, sides = c("left", "bottom"),
+                 graticule = FALSE)
 }
 }
 \seealso{

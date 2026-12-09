@@ -20,7 +20,7 @@ remotes::install_github("lukas-nietsch/islemapR")
 remotes::install_local("path/to/islemapR")
 ```
 
-## Functions (version 1.05)
+## Functions (version 1.06)
 
 **Maps**
 
@@ -36,10 +36,11 @@ remotes::install_local("path/to/islemapR")
   `default_crs = sf::st_crs(4326)` for longitude/latitude data, e.g. in
   `geom_point()`.
 * `spilhaus_frame()` extends a map beyond the Spilhaus square, so the coasts
-  continue around it. Optionally it keeps only a ring of coastal land
-  (`ring`) and fades the land towards the edges (`fade`). The graticule
-  continues into the band (`graticule = TRUE`). Add it after the map
-  layers; layers added after it stay unchanged on top.
+  continue around it, on all four sides or only on some of them (`sides`).
+  Optionally it keeps only a ring of coastal land (`ring`) and fades the
+  land towards the edges (`fade`). The graticule continues into the band
+  (`graticule_extend = TRUE`); `graticule = FALSE` removes it. Add it after
+  the map layers; layers added after it stay unchanged on top.
 
 **Data**
 
@@ -47,8 +48,8 @@ remotes::install_local("path/to/islemapR")
 * `spilhaus_project()` projects rasters (e.g. longitude/latitude) to the
   Spilhaus square, a shortcut for `terra::project()` with a matching template
   raster.
-* `spilhaus_extend()` extends data beyond the square, like
-  `spilhaus_frame()`, but without plotting it.
+* `spilhaus_extend()` extends data beyond the square (all sides or only
+  some, `sides`), like `spilhaus_frame()`, but without plotting it.
 * `spilhaus_grid()` creates a regular grid of cells in the square, as points
   (cell centres, e.g. for sampling), lines (cell borders) or a raster
   (e.g. as template), with the cell size `res` in metres.
