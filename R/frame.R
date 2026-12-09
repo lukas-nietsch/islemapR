@@ -9,6 +9,9 @@
 #'   the interiors of the continents (`ring`), and
 #' * **fades** the land towards the edges of the map (`fade`, `edge`).
 #'
+#' The graticule (lines of longitude and latitude) continues into the band as
+#' well (`graticule = TRUE`); its labels stay inside the square.
+#'
 #' @section Order of the layers:
 #' Add `spilhaus_frame()` **after** the map layers it should change and
 #' **before** the layers that should stay on top:
@@ -56,6 +59,10 @@
 #' @param resolution Cell size in metres used to compute the ring and the
 #'   fade, e.g. `25000` (25 km).
 #'   Smaller values give smoother outlines but take longer.
+#' @param graticule If `TRUE` (default), the graticule (lines of longitude
+#'   and latitude) continues into the band, like the coasts. The labels stay
+#'   inside the square. `FALSE` ends the graticule at the border of the
+#'   square.
 #'
 #' @return An object that changes a ggplot when added with `+`.
 #' @seealso [spilhaus_extend()] to extend data without plotting it,
@@ -72,7 +79,7 @@
 #'   spilhaus_frame()
 #'
 #' # ocean-centred map: ring of coastal land, fade, points on top
-#' bathymetry <- terra::rast("ETOPO_2022_v1_bathymetry_ESRI54099_res10000.tif")
+#' bathymetry <- world_elevation("bathymetry")
 #' sites <- sf::st_as_sf(
 #'   data.frame(lon = c(-28.0, -90.5, -155.5, 57.6),
 #'              lat = c(38.5, -0.6, 19.6, -20.3)),
@@ -92,8 +99,13 @@ spilhaus_frame <- function(width = 0.08,
                            fade_colour = "white",
                            edge = 0,
                            keep = c("Africa", "Australia", "Antarctica"),
-                           resolution = 25000) {
+                           resolution = 25000,
+                           graticule = TRUE) {
   check_number(width, "width", max = 0.5)
+  if (!is.logical(graticule) || length(graticule) != 1L || is.na(graticule)) {
+    stop("`graticule` must be TRUE or FALSE, not ", describe_value(graticule),
+         ".", call. = FALSE)
+  }
   if (!is.null(ring)) {
     check_number(ring, "ring")
   }
@@ -124,7 +136,8 @@ spilhaus_frame <- function(width = 0.08,
 
   structure(
     list(width = width, ring = ring, fade = fade, fade_colour = fade_colour,
-         edge = edge, keep = keep, resolution = resolution),
+         edge = edge, keep = keep, resolution = resolution,
+         graticule = graticule),
     class = "spilhaus_frame"
   )
 }
@@ -134,6 +147,7 @@ print.spilhaus_frame <- function(x, ...) {
   cat("<spilhaus_frame> width = ", x$width,
       ", ring = ", if (is.null(x$ring)) "NULL" else x$ring,
       ", fade = ", if (is.null(x$fade)) "NULL" else paste0("c(", x$fade[1], ", ", x$fade[2], ")"),
+      ", graticule = ", x$graticule,
       "\nAdd it to a ggplot after the map layers.\n", sep = "")
   invisible(x)
 }
@@ -169,7 +183,8 @@ ggplot_add.spilhaus_frame <- function(object, plot, ...) {
   }
 
   # 2. an empty layer spanning the square plus the band sets the map extent
-  plot <- ggplot2::ggplot_add(frame_extent_layer(fr$width), plot, "spilhaus_frame()")
+  plot <- ggplot2::ggplot_add(frame_extent_layer(fr$width, fr$graticule), plot,
+                              "spilhaus_frame()")
 
   # 3. the fade covers everything added so far
   if (!is.null(fr$fade) || fr$edge > 0) {
@@ -252,10 +267,12 @@ raster_to_spilhaus_rast <- function(r, maxcell) {
   spilhaus_project(r, res = 2 * spilhaus_half_side / floor(sqrt(maxcell)))
 }
 
-# Empty sf layer with two corner points: square plus band of `width`.
-frame_extent_layer <- function(width) {
+# Empty sf layer with two corner points: square plus band of `width`. Its
+# column `islemapr_graticule_band` tells coord_spilhaus() to continue the
+# graticule in the band.
+frame_extent_layer <- function(width, graticule = FALSE) {
   h <- spilhaus_half_side * (1 + 2 * width)
-  corners <- sf::st_sf(geometry = sf::st_sfc(
+  corners <- sf::st_sf(islemapr_graticule_band = graticule, geometry = sf::st_sfc(
     sf::st_point(c(-h, -h)), sf::st_point(c(h, h)),
     crs = sf::st_crs(spilhaus_crs_code)
   ))

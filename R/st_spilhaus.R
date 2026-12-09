@@ -53,8 +53,6 @@ st_spilhaus <- function(x) {
         "`st_spilhaus()` currently supports only ",
         paste(supported_geometry_types, collapse = " and "),
         " geometries, but `x` contains: ", paste(unsupported, collapse = ", "),
-        ".\nKeep lines and polygons in their source CRS and let ",
-        "`coord_spilhaus()` transform them.",
         call. = FALSE
       )
     }

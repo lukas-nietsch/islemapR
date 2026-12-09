@@ -50,20 +50,45 @@ test_that("coord_spilhaus gives a clear error on old PROJ", {
 
 # spilhaus_grid() -------------------------------------------------------------
 
-test_that("Spilhaus grid creates a square", {
-  grid <- spilhaus_grid(resolution = 3, extent = 1000)
-  expect_equal(nrow(grid), 9)
-  expect_named(grid, c("x", "y"))
+test_that("spilhaus_grid returns points at the cell centres", {
+  pts <- spilhaus_grid(res = 1000, extent = 1500)
+  expect_s3_class(pts, "sf")
+  expect_equal(nrow(pts), 9)  # 3 x 3 cells
+  expect_named(pts, c("cell", "x", "y", "geometry"))
+  expect_equal(sort(unique(pts$x)), c(-1000, 0, 1000))
+  expect_equal(sf::st_crs(pts), sf::st_crs("ESRI:54099"))
 })
 
-test_that("Spilhaus grid covers the full square by default", {
-  grid <- spilhaus_grid(resolution = 2)
-  expect_equal(range(grid$x), c(-16692000, 16692000))
+test_that("spilhaus_grid returns the cell borders as lines", {
+  lines <- spilhaus_grid(res = 1000, extent = 1500, type = "lines")
+  expect_s3_class(lines, "sf")
+  expect_equal(nrow(lines), 8)  # 4 vertical + 4 horizontal
+  expect_equal(lines$position[lines$direction == "vertical"],
+               c(-1500, -500, 500, 1500))
+  expect_true(all(sf::st_geometry_type(lines) == "LINESTRING"))
 })
 
-test_that("Spilhaus grid validates inputs", {
-  expect_error(spilhaus_grid(resolution = 1), "at least 2")
-  expect_error(spilhaus_grid(extent = 0), "positive finite")
+test_that("spilhaus_grid returns a raster matching the points", {
+  r <- spilhaus_grid(res = 1000, extent = 1500, type = "raster")
+  expect_s4_class(r, "SpatRaster")
+  expect_equal(dim(r), c(3, 3, 1))
+  expect_equal(names(r), "cell")
+  expect_equal(terra::res(r), c(1000, 1000))
+  pts <- spilhaus_grid(res = 1000, extent = 1500)
+  expect_equal(terra::xyFromCell(r, pts$cell), cbind(x = pts$x, y = pts$y))
+})
+
+test_that("spilhaus_grid covers the full square by default", {
+  r <- spilhaus_grid(res = 1000000, type = "raster")
+  expect_equal(as.vector(terra::ext(r))[1:2], c(xmin = -16692000, xmax = 16692000))
+  expect_equal(terra::ncol(r), 33)  # res adjusted to 1 011 636 m
+})
+
+test_that("spilhaus_grid validates inputs", {
+  expect_error(spilhaus_grid(extent = 0), "`extent`")
+  expect_error(spilhaus_grid(res = 5000, extent = 1000), "larger than the grid")
+  expect_error(spilhaus_grid(res = 50), "too many")
+  expect_error(spilhaus_grid(type = "polygons"), "should be one of")
 })
 
 # spilhaus_project() ----------------------------------------------------------
@@ -170,6 +195,77 @@ test_that("split_graticule keeps continuous lines intact", {
   expect_equal(nrow(split_graticule(grat[0, ])), 0)
 })
 
+test_that("split_graticule removes pieces that run back (reversals)", {
+  # a line to the border and back onto itself, as left by st_graticule()
+  # the last segment is only 3x as long as the others, so it is no jump
+  xy <- rbind(cbind(seq(0.5, 0.9, by = 0.02), 0.5), c(0.92, 0.49), c(0.86, 0.505))
+  grat <- sf::st_sf(type = "E", degree = 120, degree_label = "120",
+                    geometry = sf::st_sfc(sf::st_linestring(xy)))
+  out <- split_graticule(grat)
+  expect_equal(nrow(out), 1)
+  end <- sf::st_coordinates(out)[, "X"]
+  expect_equal(end[length(end)], 0.92)
+})
+
+test_that("split_graticule drops two-point leftovers on the same line", {
+  main <- sf::st_linestring(cbind(seq(0, 0.6, by = 0.02), 0.5))
+  stub <- sf::st_linestring(rbind(c(1, 0.2), c(0.3, 0.5)))  # ends on `main`
+  grat <- sf::st_sf(type = "E", degree = 120, degree_label = "120",
+                    geometry = sf::st_sfc(main, stub))
+  expect_equal(nrow(split_graticule(grat)), 1)
+})
+
+test_that("the graticule of a full map has no reversals or leftovers", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  for (step in c(15, 30)) {
+    p <- ggplot2::ggplot() + geom_spilhaus(data = world_land) +
+      ggplot2::scale_x_continuous(breaks = seq(-180, 180, step)) +
+      ggplot2::scale_y_continuous(breaks = seq(-90, 90, step))
+    g <- ggplot2::ggplot_build(p)$layout$panel_params[[1]]$graticule
+    for (i in seq_len(nrow(g))) {
+      xy <- sf::st_coordinates(g[i, ])[, 1:2, drop = FALSE]
+      if (nrow(xy) < 3) next
+      a <- atan2(diff(xy[, 2]), diff(xy[, 1]))
+      turn <- abs(((diff(a) + pi) %% (2 * pi)) - pi) * 180 / pi
+      expect_true(all(turn <= 90), info = paste(g$type[i], g$degree[i], step))
+    }
+  }
+})
+
+test_that("zoomed graticules follow their lines, without jump pieces", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  zooms <- list(c(5e6, 16e6, 5e6, 16e6), c(-16e6, -6e6, -16e6, -6e6),
+                c(-4e6, 4e6, -4e6, 4e6))
+  for (l in zooms) {
+    p <- ggplot2::ggplot() + geom_spilhaus(data = world_land) +
+      ggplot2::scale_x_continuous(breaks = seq(-180, 180, 30)) +
+      ggplot2::scale_y_continuous(breaks = seq(-90, 90, 15)) +
+      coord_spilhaus(xlim = l[1:2], ylim = l[3:4])
+    pp <- ggplot2::ggplot_build(p)$layout$panel_params[[1]]
+    g <- pp$graticule
+    for (i in seq_len(nrow(g))) {
+      xy <- sf::st_coordinates(g[i, ])[, 1:2, drop = FALSE]
+      m <- cbind(pp$x_range[1] + xy[, 1] * diff(pp$x_range),
+                 pp$y_range[1] + xy[, 2] * diff(pp$y_range))
+      ll <- sf::sf_project("ESRI:54099", "OGC:CRS84", m, keep = TRUE,
+                           warn = FALSE)
+      on_line <- if (g$type[i] == "E") ll[, 1] else ll[, 2]
+      # every vertex lies on its meridian / parallel
+      diff <- ((on_line - g$degree[i] + 180) %% 360) - 180  # 180 = -180
+      expect_true(all(abs(diff) < 0.01, na.rm = TRUE),
+                  info = paste(g$type[i], g$degree[i]))
+    }
+  }
+})
+
+test_that("zoomed maps sample the graticule more finely", {
+  h <- spilhaus_half_side
+  expect_equal(zoomed_ndiscr(100, c(-h, -h, h, h)), 100)
+  expect_equal(zoomed_ndiscr(100, c(0, 0, h / 2, h / 2)), 400)
+  expect_equal(zoomed_ndiscr(100, c(0, 0, 1000, 1000)), 2000)
+  expect_equal(zoomed_ndiscr(5000, c(0, 0, 1000, 1000)), 5000)
+})
+
 test_that("inline label positions respect the spacing", {
   lines <- sf::st_sfc(
     sf::st_linestring(cbind(seq(0, 1, by = 0.01), 0.3)),
@@ -200,8 +296,15 @@ test_that("graticule_labels modes control axis and inline labels", {
   expect_identical(full$graticule_labels, "inline")
   zoom <- pp(coord_spilhaus(xlim = c(-1e6, 1e6), ylim = c(-1e6, 1e6)))
   expect_identical(zoom$graticule_labels, "axes")
-  none <- pp(coord_spilhaus(graticule_labels = "none"))
-  expect_identical(none$label_graticule, "")
+  # no axis labels in "inline" and "none" mode
+  n_axis_breaks <- function(x) {
+    sum(vapply(c("x", "y", "x.sec", "y.sec"),
+               function(v) length(x[[v]]$get_breaks()), numeric(1)))
+  }
+  expect_equal(n_axis_breaks(full), 0)
+  none <- pp(coord_spilhaus(xlim = c(-1e6, 1e6), ylim = c(-1e6, 1e6),
+                            graticule_labels = "none"))
+  expect_equal(n_axis_breaks(none), 0)
 
   # inline labels render without error
   p <- ggplot2::ggplot() + geom_spilhaus(data = pts) +
@@ -209,6 +312,34 @@ test_that("graticule_labels modes control axis and inline labels", {
   f <- tempfile(fileext = ".png")
   ggplot2::ggsave(f, p, width = 4, height = 4)
   expect_true(file.exists(f))
+})
+
+test_that("zoomed maps get axis labels from the Spilhaus graticule", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  build <- function(coord) {
+    p <- ggplot2::ggplot() + geom_spilhaus(data = world_land) + coord +
+      ggplot2::scale_x_continuous(breaks = seq(-180, 180, by = 20)) +
+      ggplot2::scale_y_continuous(breaks = seq(-80, 80, by = 10))
+    ggplot2::ggplot_build(p)$layout$panel_params[[1]]
+  }
+  sw <- build(coord_spilhaus(xlim = c(-6e6, 2e6), ylim = c(-4e6, 4e6),
+                             label_graticule = "SW", expand = FALSE))
+  expect_gt(length(sw$x$get_breaks()), 0)
+  expect_gt(length(sw$y$get_breaks()), 0)
+  expect_length(sw$x.sec$get_breaks(), 0)
+  expect_length(sw$y.sec$get_breaks(), 0)
+  # breaks are in metres, inside the panel
+  expect_true(all(sw$x$get_breaks() >= -6e6 & sw$x$get_breaks() <= 2e6))
+  expect_length(sw$x$get_labels(), length(sw$x$get_breaks()))
+
+  # the default (as coord_sf()) also labels the axes
+  def <- build(coord_spilhaus(xlim = c(-6e6, 2e6), ylim = c(-4e6, 4e6)))
+  expect_gt(length(def$x$get_breaks()) + length(def$y$get_breaks()), 0)
+
+  # and the plot renders
+  p <- ggplot2::ggplot() + geom_spilhaus(data = world_land) +
+    coord_spilhaus(xlim = c(-6e6, 2e6), ylim = c(-4e6, 4e6), label_graticule = "SW")
+  expect_no_error(ggplot2::ggplotGrob(p))
 })
 
 test_that("graticule_on_top moves the graticule into the foreground", {
@@ -257,4 +388,16 @@ test_that("custom scale labels work without graticule", {
     ggplot2::scale_y_continuous(breaks = c(-30, 0, 30),
                                 labels = function(v) paste0(v, "deg"))
   expect_no_error(ggplot2::ggsave(tempfile(fileext = ".png"), p, width = 4, height = 4))
+})
+
+test_that("zoomed graticules drop jump pieces cut at the panel border", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  p <- ggplot2::ggplot() + geom_spilhaus(data = world_land) +
+    coord_spilhaus(xlim = c(-16.6e6, -13e6), ylim = c(-4e6, 8e6), expand = FALSE)
+  g <- ggplot2::ggplot_build(p)$layout$panel_params[[1]]$graticule
+  # each parallel is one line, without straight extra pieces
+  expect_false(any(duplicated(g$degree[g$type == "N"])))
+  expect_equal(degree_sequence(c(-70, -65, -60), 180)[1:3], c(-180, -175, -170))
+  expect_equal(degree_sequence(c(-20, 0, 20), 90), seq(-80, 80, by = 20))
+  expect_null(degree_sequence(10, 90))
 })

@@ -35,6 +35,8 @@
 #' in the background. Use `graticule_on_top = FALSE` for the `coord_sf()`
 #' behaviour. The graticule is only defined inside the Spilhaus square, so
 #' data extended with [spilhaus_extend()] has no graticule in the extension.
+#' In zoomed maps the graticule lines get more points automatically (`ndiscr`
+#' times the zoom factor, up to 2 000), so they stay smooth.
 #'
 #' Axis labels only work where graticule lines end at the panel border. On
 #' the full Spilhaus square most lines end at the interruptions inside the
@@ -175,6 +177,17 @@ coord_spilhaus <- function(xlim = NULL,
     label_halo = label_halo,
     graticule_on_top = isTRUE(graticule_on_top),
 
+    setup_params = function(self, data) {
+      params <- ggplot2::ggproto_parent(ggplot2::CoordSf, self)$setup_params(data)
+      # spilhaus_frame(graticule = TRUE) marks its extent layer; then the
+      # graticule is continued in the band around the square
+      params$graticule_band <- any(vapply(data, function(d) {
+        is.data.frame(d) && isTRUE(any(d[["islemapr_graticule_band"]]))
+      }, logical(1)))
+      self$params <- params
+      params
+    },
+
     setup_panel_params = function(self, scale_x, scale_y, params = list()) {
       # Let coord_sf() set up the panel without a graticule: outside the
       # Spilhaus square the projection is undefined (PROJ returns Inf), and
@@ -182,39 +195,72 @@ coord_spilhaus <- function(xlim = NULL,
       # extended with spilhaus_extend().
       # The label fixup is skipped for this call, it would fail on the empty
       # graticule when the scales have custom labels.
-      datum <- self$datum
-      self$datum <- NA
-      self$fixup_graticule_labels <- function(graticule, ...) graticule
-      restore <- function() {
-        self$datum <- datum
-        if (exists("fixup_graticule_labels", envir = self, inherits = FALSE)) {
-          rm("fixup_graticule_labels", envir = self)
-        }
-      }
-      on.exit(restore(), add = TRUE)
-      panel_params <- ggplot2::ggproto_parent(ggplot2::CoordSf, self)$
-        setup_panel_params(scale_x, scale_y, params)
-      restore()
+      panel_params <- with_coord_fields(
+        self, list(datum = NA, fixup_graticule_labels = function(graticule, ...) graticule),
+        ggplot2::ggproto_parent(ggplot2::CoordSf, self)$
+          setup_panel_params(scale_x, scale_y, params)
+      )
 
       graticule <- spilhaus_graticule(
         self, panel_params$x_range, panel_params$y_range,
         scale_x, scale_y, params
       )
-      # without a graticule keep the empty one from coord_sf(), so the
-      # element exists (avoids partial matching of `$graticule`)
-      if (!is.null(graticule)) {
-        panel_params$graticule <- graticule
-      }
 
       mode <- self$graticule_labels
       if (mode == "auto") {
         mode <- if (covers_spilhaus_square(panel_params)) "inline" else "axes"
       }
       panel_params$graticule_labels <- mode
+      square_graticule <- graticule
+      if (!is.null(graticule) && isTRUE(params$graticule_band)) {
+        # the copies come from lines near the opposite edges of the square,
+        # which may be outside the panel: take them from the whole square
+        xr <- panel_params$x_range
+        yr <- panel_params$y_range
+        h <- spilhaus_half_side
+        # with the same spacing of the lines as in the panel
+        source <- spilhaus_graticule(
+          self, c(-h, h), c(-h, h), scale_x, scale_y, params,
+          ndiscr = zoomed_ndiscr(self$ndiscr, c(xr[1], yr[1], xr[2], yr[2])),
+          lon = degree_sequence(graticule$degree[graticule$type == "E"], 180),
+          lat = degree_sequence(graticule$degree[graticule$type == "N"], 90)
+        )
+        if (!is.null(source)) {
+          graticule <- extend_graticule(
+            graticule, graticule_to_metres(source, c(-h, h), c(-h, h)), xr, yr
+          )
+        }
+      }
+
+      # without a graticule keep the empty one from coord_sf(), so the
+      # element exists (avoids partial matching of `$graticule`)
+      if (is.null(graticule)) {
+        return(panel_params)
+      }
+      panel_params$graticule <- graticule
+
+      # ggplot2 builds the axis labels inside coord_sf()'s setup, from the
+      # graticule it has there. Run it again and hand it our graticule (in
+      # metres), so the axis labels match the drawn lines. In "inline" and
+      # "none" mode no line type is labelled on the axes.
+      fields <- list(
+        datum = NA,
+        fixup_graticule_labels = function(...) {
+          graticule_to_metres(square_graticule, panel_params$x_range,
+                              panel_params$y_range)
+        }
+      )
       if (mode %in% c("inline", "none")) {
-        # no axis labels: nothing matches these graticule types
-        panel_params$label_axes <- list(top = "", bottom = "", left = "", right = "")
-        panel_params$label_graticule <- ""
+        fields$label_axes <- list(top = "", right = "", bottom = "", left = "")
+        fields$label_graticule <- ""
+      }
+      with_axes <- with_coord_fields(
+        self, fields,
+        ggplot2::ggproto_parent(ggplot2::CoordSf, self)$
+          setup_panel_params(scale_x, scale_y, params)
+      )
+      for (v in c("x", "y", "x.sec", "y.sec")) {
+        panel_params[[v]] <- with_axes[[v]]
       }
       panel_params
     },
@@ -238,7 +284,7 @@ coord_spilhaus <- function(xlim = NULL,
       }
       labels <- if (identical(panel_params$graticule_labels, "inline")) {
         inline_graticule_labels(
-          panel_params[["graticule"]], theme,
+          square_part(panel_params[["graticule"]]), theme,
           spacing = self$label_spacing, halo = self$label_halo
         )
       } else {
@@ -254,7 +300,8 @@ coord_spilhaus <- function(xlim = NULL,
 # The graticule as coord_sf() builds it, but computed only for the part of
 # the panel inside the Spilhaus square (where the projection is defined),
 # then rescaled to the full panel (0-1) and split at the interruptions.
-spilhaus_graticule <- function(coord, x_range, y_range, scale_x, scale_y, params) {
+spilhaus_graticule <- function(coord, x_range, y_range, scale_x, scale_y, params,
+                               ndiscr = NULL, lon = NULL, lat = NULL) {
   datum <- coord$datum
   if (is.null(datum) || (!inherits(datum, "crs") && is.na(datum))) {
     return(NULL)
@@ -266,8 +313,9 @@ spilhaus_graticule <- function(coord, x_range, y_range, scale_x, scale_y, params
   waiver_null <- function(b) if (inherits(b, "waiver")) NULL else b
   graticule <- sf::st_graticule(
     bbox, crs = params$crs,
-    lat = waiver_null(scale_y$breaks), lon = waiver_null(scale_x$breaks),
-    datum = datum, ndiscr = coord$ndiscr
+    lat = waiver_null(scale_y$breaks) %||% lat,
+    lon = waiver_null(scale_x$breaks) %||% lon,
+    datum = datum, ndiscr = ndiscr %||% zoomed_ndiscr(coord$ndiscr, bbox)
   )
   if (nrow(graticule) == 0) {
     return(NULL)
@@ -289,7 +337,134 @@ spilhaus_graticule <- function(coord, x_range, y_range, scale_x, scale_y, params
   for (v in c("y_start", "y_end")) {
     if (v %in% names(graticule)) graticule[[v]] <- rescale(graticule[[v]], y_range)
   }
-  split_graticule(graticule)
+  split_graticule(graticule, x_range = x_range, y_range = y_range,
+                  crs = params$crs, datum = datum)
+}
+
+# All degrees from -limit to limit with the spacing of the degrees `d` of a
+# graticule (e.g. -180, -170, ..., 180 for d = c(-70, -60, -50)); NULL if
+# the spacing is unknown.
+degree_sequence <- function(d, limit) {
+  d <- sort(unique(d))
+  if (length(d) < 2) {
+    return(NULL)
+  }
+  step <- min(diff(d))
+  s <- d[1] + step * seq(-ceiling((d[1] + limit) / step), ceiling((limit - d[1]) / step))
+  s[s >= -limit & s <= limit]
+}
+
+# Points per graticule line: `ndiscr` points cover the whole line, so in a
+# zoomed map only a few of them fall into the view and the lines become
+# angular. More points by the zoom factor (side of the square / visible
+# width), up to 2000 (or `ndiscr`, if larger).
+zoomed_ndiscr <- function(ndiscr, bbox) {
+  zoom <- 2 * spilhaus_half_side / min(bbox[3] - bbox[1], bbox[4] - bbox[2])
+  max(ndiscr, min(2000, ceiling(ndiscr * zoom)))
+}
+
+# Evaluate `expr` with some fields of the ggproto object `self` set to
+# other values, restoring them afterwards.
+with_coord_fields <- function(self, fields, expr) {
+  old <- lapply(names(fields), function(f) {
+    if (exists(f, envir = self, inherits = FALSE)) list(get(f, envir = self)) else NULL
+  })
+  names(old) <- names(fields)
+  on.exit({
+    for (f in names(old)) {
+      if (is.null(old[[f]])) {
+        if (exists(f, envir = self, inherits = FALSE)) rm(list = f, envir = self)
+      } else {
+        assign(f, old[[f]][[1]], envir = self)
+      }
+    }
+  })
+  for (f in names(fields)) {
+    assign(f, fields[[f]], envir = self)
+  }
+  expr
+}
+
+# The graticule from spilhaus_graticule() (panel units 0-1) back in metres.
+graticule_to_metres <- function(graticule, x_range, y_range) {
+  geom <- sf::st_set_crs(sf::st_geometry(graticule), NA)
+  m <- matrix(c(diff(x_range), 0, 0, diff(y_range)), 2)
+  sf::st_geometry(graticule) <- geom * m + c(x_range[1], y_range[1])
+  for (v in c("x_start", "x_end")) {
+    if (v %in% names(graticule)) graticule[[v]] <- x_range[1] + graticule[[v]] * diff(x_range)
+  }
+  for (v in c("y_start", "y_end")) {
+    if (v %in% names(graticule)) graticule[[v]] <- y_range[1] + graticule[[v]] * diff(y_range)
+  }
+  graticule
+}
+
+# Continue the graticule (panel units 0-1, from spilhaus_graticule()) in the
+# band around the Spilhaus square that the panel shows, e.g. with
+# spilhaus_frame(): the lines of `source` (graticule of the whole square, in
+# metres) near each edge are copied, rotated and shifted like the data in
+# spilhaus_extend(), and clipped to the band. The copies get `band = TRUE`
+# and are not labelled.
+extend_graticule <- function(graticule, source, x_range, y_range) {
+  h <- spilhaus_half_side
+  outside <- max(abs(c(x_range, y_range))) - h
+  graticule$band <- FALSE
+  if (outside <= 0 || nrow(graticule) == 0) {
+    return(graticule)
+  }
+  g <- graticule_to_metres(graticule, x_range, y_range)
+  src_geom <- sf::st_set_crs(sf::st_geometry(source), NA)
+  source$band <- TRUE
+  bands <- spilhaus_bands(outside / (2 * h))
+  copies <- spilhaus_copies()
+  parts <- list()
+  for (side in names(copies)) {
+    cp <- copies[[side]]
+    moved <- src_geom * cp$m + cp$shift
+    band <- sf::st_sfc(bands[[side]])
+    hit <- which(lengths(sf::st_intersects(moved, band)) > 0)
+    if (length(hit) == 0) next
+    clipped <- suppressWarnings(sf::st_intersection(moved[hit], band))
+    is_line <- sf::st_geometry_type(clipped) %in% c("LINESTRING", "MULTILINESTRING")
+    if (!any(is_line)) next
+    piece <- source[hit[is_line], ]
+    sf::st_geometry(piece) <- clipped[is_line]
+    for (v in intersect(c("x_start", "x_end", "y_start", "y_end"), names(piece))) {
+      piece[[v]] <- NA_real_
+    }
+    piece$band <- TRUE
+    parts[[side]] <- piece
+  }
+  if (length(parts) == 0) {
+    return(graticule)
+  }
+  sf::st_geometry(g) <- sf::st_set_crs(sf::st_geometry(g), NA)
+  parts <- lapply(parts, function(p) p[, names(g)])
+  out <- do.call(rbind, c(list(g), parts))
+  rownames(out) <- NULL
+  graticule_to_panel(out, x_range, y_range)
+}
+
+# Inverse of graticule_to_metres(): metres to panel units 0-1.
+graticule_to_panel <- function(graticule, x_range, y_range) {
+  geom <- sf::st_set_crs(sf::st_geometry(graticule), NA)
+  m <- matrix(c(1 / diff(x_range), 0, 0, 1 / diff(y_range)), 2)
+  sf::st_geometry(graticule) <- (geom - c(x_range[1], y_range[1])) * m
+  for (v in c("x_start", "x_end")) {
+    if (v %in% names(graticule)) graticule[[v]] <- (graticule[[v]] - x_range[1]) / diff(x_range)
+  }
+  for (v in c("y_start", "y_end")) {
+    if (v %in% names(graticule)) graticule[[v]] <- (graticule[[v]] - y_range[1]) / diff(y_range)
+  }
+  graticule
+}
+
+# The graticule lines inside the square (without the copies in the band).
+square_part <- function(graticule) {
+  if (is.null(graticule) || !"band" %in% names(graticule)) {
+    return(graticule)
+  }
+  graticule[!graticule$band, ]
 }
 
 # Restrict a bbox (xmin, ymin, xmax, ymax) to the Spilhaus square, slightly
@@ -327,14 +502,44 @@ covers_spilhaus_square <- function(panel_params) {
 
 # Split graticule lines where they jump across an interruption of the
 # projection. Works on the graticule as stored in the panel parameters
-# (coordinates rescaled to 0-1). A jump is a segment much longer than its
-# neighbouring segments on the same line (local median of +-5 segments).
-split_graticule <- function(graticule, jump_factor = 4, min_jump = 0.01) {
+# (coordinates rescaled to 0-1 of `x_range`, `y_range`). A segment is a jump
+# and removed if
+# * it does not follow its meridian or parallel (geometric check, needs
+#   `x_range`, `y_range`, `crs` and `datum`): the point of the meridian or
+#   parallel halfway between the two ends of the segment is projected and
+#   compared with the midpoint of the segment. On real segments both are
+#   almost the same point; a jump goes straight through the map instead.
+#   Zoomed maps cut jumps into single straight pieces, which only this
+#   check finds. Likewise, the first and last vertex of a line must lie on
+#   its meridian or parallel (within `max_end_offset` of the panel size):
+#   a jump cut at the border of the panel has its ends anywhere.
+#   Where the ends cannot be converted (e.g. in the undefined
+#   corners), the length rule is used instead: a segment much longer than
+#   its neighbours (local median of +-5 segments) is a jump.
+# * it reverses the direction of the line (turn > `max_turn` degrees).
+#   sf::st_graticule() leaves such reversals where the jump across an
+#   interruption crosses the line itself: GEOS cuts the jump there, and a
+#   piece of it runs back along the line from the border of the square
+#   (e.g. 120 degrees E at the right border).
+# Two-point pieces that end on another piece of the same line are also left
+# over from such a jump and are dropped.
+split_graticule <- function(graticule, x_range = NULL, y_range = NULL,
+                            crs = NULL, datum = NULL, jump_factor = 4,
+                            min_jump = 0.01, max_turn = 90, max_offset = 0.25,
+                            max_end_offset = 0.01) {
   if (is.null(graticule) || nrow(graticule) == 0) {
     return(graticule)
   }
   geoms <- sf::st_geometry(graticule)
   attrs <- sf::st_drop_geometry(graticule)
+  geometric <- !is.null(x_range) && !is.null(y_range) && !is.null(crs) &&
+    !is.null(datum)
+  if (geometric) {
+    crs <- sf::st_crs(crs)$wkt
+    datum <- sf::st_crs(datum)
+    geometric <- isTRUE(sf::st_is_longlat(datum))
+    datum <- datum$wkt
+  }
 
   is_jump <- function(seg) {
     n <- length(seg)
@@ -343,6 +548,61 @@ split_graticule <- function(graticule, jump_factor = 4, min_jump = 0.01) {
       if (length(nb) == 0) seg[i] else stats::median(nb)
     }, numeric(1))
     seg > jump_factor * local & seg > min_jump
+  }
+  # segments that do not follow the meridian (type "E") or parallel ("N")
+  # `degree`; NA where the check is not possible
+  is_offline <- function(xy, type, degree) {
+    n <- nrow(xy)
+    to_m <- cbind(x_range[1] + xy[, 1] * diff(x_range),
+                  y_range[1] + xy[, 2] * diff(y_range))
+    ll <- suppressWarnings(
+      sf::sf_project(crs, datum, to_m, keep = TRUE, warn = FALSE)
+    )
+    a <- ll[-n, , drop = FALSE]
+    b <- ll[-1, , drop = FALSE]
+    mid <- if (type == "E") {
+      cbind(degree, (a[, 2] + b[, 2]) / 2)
+    } else {
+      dlon <- ((b[, 1] - a[, 1] + 180) %% 360) - 180
+      cbind(a[, 1] + dlon / 2, degree)
+    }
+    mid_m <- suppressWarnings(
+      sf::sf_project(datum, crs, mid, keep = TRUE, warn = FALSE)
+    )
+    mid_xy <- cbind((mid_m[, 1] - x_range[1]) / diff(x_range),
+                    (mid_m[, 2] - y_range[1]) / diff(y_range))
+    chord <- (xy[-n, , drop = FALSE] + xy[-1, , drop = FALSE]) / 2
+    seg <- sqrt(rowSums(diff(xy)^2))
+    offset <- sqrt(rowSums((mid_xy - chord)^2))
+    offline <- offset > max_offset * seg & offset > 1e-6
+    # the first and last vertex can be cut points at the border of the panel.
+    # On a real line they lie on the meridian or parallel; on a jump they
+    # can lie anywhere.
+    end_off <- function(k) {
+      on_line <- if (type == "E") cbind(degree, ll[k, 2]) else cbind(ll[k, 1], degree)
+      p <- suppressWarnings(
+        sf::sf_project(datum, crs, on_line, keep = TRUE, warn = FALSE)
+      )
+      d <- sqrt(((p[1] - to_m[k, 1]) / diff(x_range))^2 +
+                  ((p[2] - to_m[k, 2]) / diff(y_range))^2)
+      isTRUE(d > max_end_offset)
+    }
+    if (end_off(1)) offline[1] <- TRUE
+    if (end_off(n)) offline[n - 1] <- TRUE
+    offline
+  }
+  # segments after a sharp turn of the line (not next to a jump)
+  is_reversal <- function(xy, jump) {
+    n <- nrow(xy) - 1
+    out <- logical(n)
+    if (n < 2) return(out)
+    d <- diff(xy)
+    a <- atan2(d[, 2], d[, 1])
+    turn <- abs(((diff(a) + pi) %% (2 * pi)) - pi) * 180 / pi
+    for (k in seq_along(turn)) {
+      if (turn[k] > max_turn && !jump[k] && !jump[k + 1]) out[k + 1] <- TRUE
+    }
+    out
   }
 
   pieces <- list()
@@ -353,6 +613,12 @@ split_graticule <- function(graticule, jump_factor = 4, min_jump = 0.01) {
     if (nrow(xy) < 2) next
     seg <- sqrt(rowSums(diff(xy)^2))
     jump <- is_jump(seg)
+    if (geometric && !is.null(attrs$type) && !is.null(attrs$degree)) {
+      offline <- is_offline(xy, attrs$type[i], attrs$degree[i])
+      jump <- ifelse(is.na(offline), jump, offline)
+    }
+    jump <- jump | is_reversal(xy, jump)
+    # a jump segment is removed: its end starts a new group
     group <- c(0, cumsum(jump))
     for (g in unique(group)) {
       part <- xy[group == g, , drop = FALSE]
@@ -361,6 +627,23 @@ split_graticule <- function(graticule, jump_factor = 4, min_jump = 0.01) {
       rows <- c(rows, i)
     }
   }
+  if (length(pieces) == 0) {
+    return(graticule[0, ])
+  }
+  # two-point leftovers of a jump: they end on another piece of the same line
+  line_id <- paste(attrs$type, attrs$degree)[rows]
+  leftover <- vapply(seq_along(pieces), function(k) {
+    p <- pieces[[k]]
+    if (nrow(p) != 2) return(FALSE)
+    same <- setdiff(which(line_id == line_id[k]), k)
+    any(vapply(same, function(j) {
+      q <- pieces[[j]]
+      any(abs(q[, 1] - p[1, 1]) + abs(q[, 2] - p[1, 2]) < 1e-9 |
+          abs(q[, 1] - p[2, 1]) + abs(q[, 2] - p[2, 2]) < 1e-9)
+    }, logical(1)))
+  }, logical(1))
+  pieces <- pieces[!leftover]
+  rows <- rows[!leftover]
   if (length(pieces) == 0) {
     return(graticule[0, ])
   }

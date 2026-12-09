@@ -30,13 +30,20 @@ empty.
 }
 \examples{
 \dontrun{
+library(ggplot2)
 ocean <- spilhaus_extend(world_ocean)
 land  <- spilhaus_extend(world_land)
-bathymetry <- terra::rast("ETOPO_2022_v1_bathymetry_ESRI54099_res10000.tif")
-bathy <- spilhaus_extend(bathymetry)
 
 ggplot() +
   geom_spilhaus(data = ocean, fill = "#D6F1FA", colour = NA) +
+  geom_spilhaus(data = land, fill = "grey85", colour = NA) +
+  coord_spilhaus(expand = FALSE)
+
+# rasters, e.g. the standard bathymetry
+bathymetry <- spilhaus_extend(world_elevation("bathymetry"))
+ggplot() +
+  geom_spilhaus(data = bathymetry) +
+  scale_fill_bathymetry() +
   geom_spilhaus(data = land, fill = "grey85", colour = NA) +
   coord_spilhaus(expand = FALSE)
 }

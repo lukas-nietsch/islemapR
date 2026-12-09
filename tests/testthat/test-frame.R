@@ -126,3 +126,56 @@ test_that("spilhaus_frame hints at metres for tiny distances", {
   expect_message(spilhaus_frame(fade = c(300, 900)), "Distances are in metres")
   expect_no_message(spilhaus_frame(ring = 1200000, fade = c(300000, 900000)))
 })
+
+test_that("spilhaus_frame continues the graticule in the band", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  expect_error(spilhaus_frame(graticule = NA), "TRUE or FALSE")
+  build <- function(...) {
+    p <- ggplot2::ggplot() +
+      geom_spilhaus(data = world_land) +
+      spilhaus_frame(width = 0.05, ...)
+    ggplot2::ggplot_build(p)$layout$panel_params[[1]]
+  }
+  on <- build()
+  g <- on$graticule
+  expect_true(any(g$band) && any(!g$band))
+  # copies lie in the band, outside the square
+  inner <- 1 / (2 * 1.1) * c(0.1, 2.1)  # square in panel units 0-1
+  for (i in which(g$band)) {
+    xy <- sf::st_coordinates(sf::st_geometry(g)[[i]])[, 1:2]
+    outside <- xy < inner[1] + 1e-6 | xy > inner[2] - 1e-6
+    expect_true(all(outside[, 1] | outside[, 2]))
+  }
+  # labels only on the lines inside the square
+  expect_false(any(square_part(g)$band))
+  off <- build(graticule = FALSE)
+  expect_false(any(off$graticule$band %||% FALSE))
+  # also with an own coord_spilhaus() added after the frame
+  p <- ggplot2::ggplot() + geom_spilhaus(data = world_land) +
+    spilhaus_frame(width = 0.05) + coord_spilhaus(expand = FALSE)
+  expect_true(any(ggplot2::ggplot_build(p)$layout$panel_params[[1]]$graticule$band))
+})
+
+test_that("graticule copies continue the lines across the edge", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  h <- spilhaus_half_side
+  p <- ggplot2::ggplot() + geom_spilhaus(data = world_land) +
+    spilhaus_frame() +
+    coord_spilhaus(xlim = c(-19.3e6, -13e6), ylim = c(-4e6, 8e6), expand = FALSE)
+  pp <- ggplot2::ggplot_build(p)$layout$panel_params[[1]]
+  g <- graticule_to_metres(pp$graticule, pp$x_range, pp$y_range)
+  ends <- function(rows) {
+    do.call(rbind, lapply(sf::st_geometry(g)[rows], function(l) {
+      xy <- sf::st_coordinates(l)[, 1:2]
+      xy[c(1, nrow(xy)), , drop = FALSE]
+    }))
+  }
+  inside <- ends(which(!g$band))
+  band <- ends(which(g$band))
+  inside <- inside[abs(inside[, 1] + h) < 2e5, , drop = FALSE]   # at the left edge
+  band <- band[abs(band[, 1] + h) < 2e5, , drop = FALSE]
+  expect_gt(nrow(inside), 3)
+  # every line end at the edge has a band line end nearby
+  d <- apply(inside, 1, function(p) min(sqrt(colSums((t(band) - p)^2))))
+  expect_lt(max(d), 1.5e5)
+})

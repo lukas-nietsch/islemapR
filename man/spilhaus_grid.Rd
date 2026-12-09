@@ -2,27 +2,67 @@
 % Please edit documentation in R/spilhaus.R
 \name{spilhaus_grid}
 \alias{spilhaus_grid}
-\title{Create a regular square grid in Spilhaus coordinates}
+\title{Create a regular grid in the Spilhaus square}
 \usage{
-spilhaus_grid(resolution = 1000, extent = spilhaus_half_side)
+spilhaus_grid(
+  res = 1e+05,
+  type = c("points", "lines", "raster"),
+  extent = spilhaus_half_side
+)
 }
 \arguments{
-\item{resolution}{Number of points along each side of the square.}
+\item{res}{Cell size in metres, e.g. \code{100000} (100 km). It is adjusted
+slightly so the square holds a whole number of cells.}
 
-\item{extent}{Half the side length of the square, in metres. The default
+\item{type}{What to return: \code{"points"} (default), \code{"lines"} or
+\code{"raster"}.}
+
+\item{extent}{Half the side length of the grid, in metres. The default
 covers the whole Spilhaus square; smaller values give a grid around the
 centre of the map.}
 }
 \value{
-A data frame with \code{x} and \code{y} Spilhaus coordinates in metres.
+All in \code{ESRI:54099}:
+\itemize{
+\item \code{"points"}: an \code{sf} object with the cell centres as points and the
+columns \code{cell} (cell number), \code{x} and \code{y} (coordinates in metres).
+\item \code{"lines"}: an \code{sf} object with straight lines along the cell borders and
+the columns \code{direction} (\code{"vertical"} or \code{"horizontal"}) and \code{position}
+(x of vertical, y of horizontal lines, in metres).
+\item \code{"raster"}: a \code{terra::SpatRaster} with one layer \code{cell} holding the cell
+numbers.
+}
+
+The corners of the Spilhaus square lie outside the projected world, so
+points there have no longitude/latitude.
 }
 \description{
-Creates evenly spaced points covering the Spilhaus square, e.g. to sample
-values at regular locations or to build a template raster.
+Creates a regular grid of square cells covering the Spilhaus square, as
+points, lines or a raster. Use it for example to sample values at regular
+locations (\code{"points"}), to draw or cut along a reference grid
+(\code{"lines"}), or as a template for your own rasters (\code{"raster"}).
+}
+\details{
+All three types describe the same cells: the points are the cell centres,
+the lines are the cell borders, and the \code{cell} numbers of the points match
+the cell numbers of the raster.
 }
 \examples{
-grid <- spilhaus_grid(resolution = 50)
-head(grid)
+# about 1 000 km cells: 33 x 33 cells
+pts <- spilhaus_grid(res = 1000000)
+head(pts)
+
+lines <- spilhaus_grid(res = 1000000, type = "lines")
+r <- spilhaus_grid(res = 1000000, type = "raster")
+r
+
+\dontrun{
+library(ggplot2)
+ggplot() +
+  geom_spilhaus(data = world_land, fill = "grey85", colour = NA) +
+  geom_spilhaus(data = lines, colour = "grey50", linewidth = 0.2) +
+  geom_spilhaus(data = pts, size = 0.3)
+}
 }
 \seealso{
 \code{\link[=spilhaus_project]{spilhaus_project()}} to project rasters to the Spilhaus square.

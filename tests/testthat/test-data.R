@@ -82,3 +82,15 @@ test_that("neighbouring labels are far enough apart", {
   expect_gt(pair("Southern Ocean", "Antarctica"), 2e6)
   expect_gt(min(d), 1e6)
 })
+
+test_that("world_regions reach the border of the square", {
+  h <- spilhaus_half_side
+  xy <- sf::st_coordinates(world_regions)[, 1:2]
+  expect_equal(max(abs(xy)), h)
+  # only the undefined corners of the square stay empty
+  square <- sf::st_as_sfc(sf::st_bbox(c(xmin = -h, ymin = -h, xmax = h, ymax = h)))
+  sf::st_crs(square) <- sf::st_crs(world_regions)
+  empty <- sf::st_cast(sf::st_difference(square, sf::st_union(world_regions)), "POLYGON")
+  centre <- sf::st_coordinates(sf::st_centroid(empty))
+  expect_true(all(abs(centre) > 0.9 * h))
+})

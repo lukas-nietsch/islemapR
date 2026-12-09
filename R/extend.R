@@ -22,13 +22,20 @@
 #' @export
 #' @examples
 #' \dontrun{
+#' library(ggplot2)
 #' ocean <- spilhaus_extend(world_ocean)
 #' land  <- spilhaus_extend(world_land)
-#' bathymetry <- terra::rast("ETOPO_2022_v1_bathymetry_ESRI54099_res10000.tif")
-#' bathy <- spilhaus_extend(bathymetry)
 #'
 #' ggplot() +
 #'   geom_spilhaus(data = ocean, fill = "#D6F1FA", colour = NA) +
+#'   geom_spilhaus(data = land, fill = "grey85", colour = NA) +
+#'   coord_spilhaus(expand = FALSE)
+#'
+#' # rasters, e.g. the standard bathymetry
+#' bathymetry <- spilhaus_extend(world_elevation("bathymetry"))
+#' ggplot() +
+#'   geom_spilhaus(data = bathymetry) +
+#'   scale_fill_bathymetry() +
 #'   geom_spilhaus(data = land, fill = "grey85", colour = NA) +
 #'   coord_spilhaus(expand = FALSE)
 #' }
@@ -141,8 +148,11 @@ extend_raster <- function(x, width) {
   xy <- terra::xyFromCell(out, seq_len(terra::ncell(out)))
   X <- xy[, 1]
   Y <- xy[, 2]
-  outside <- abs(X) > max(abs(terra::ext(x)[1:4]))  |
-             abs(Y) > max(abs(terra::ext(x)[1:4]))
+  # every cell with its centre outside the square gets the copied value, also
+  # cells of a raster reaching slightly beyond the square (e.g. after
+  # terra::aggregate() with a remainder), which would otherwise leave an
+  # empty row or column along the edge
+  outside <- abs(X) > h | abs(Y) > h
   h2 <- 2 * h
   src <- matrix(NA_real_, nrow(xy), 2)
   left <- outside & X < -h & abs(Y) <= h

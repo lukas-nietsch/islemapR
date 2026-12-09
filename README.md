@@ -20,7 +20,7 @@ remotes::install_github("lukas-nietsch/islemapR")
 remotes::install_local("path/to/islemapR")
 ```
 
-## Functions (version 1.03)
+## Functions (version 1.05)
 
 **Maps**
 
@@ -37,8 +37,9 @@ remotes::install_local("path/to/islemapR")
   `geom_point()`.
 * `spilhaus_frame()` extends a map beyond the Spilhaus square, so the coasts
   continue around it. Optionally it keeps only a ring of coastal land
-  (`ring`) and fades the land towards the edges (`fade`). Add it after the
-  map layers; layers added after it stay unchanged on top.
+  (`ring`) and fades the land towards the edges (`fade`). The graticule
+  continues into the band (`graticule = TRUE`). Add it after the map
+  layers; layers added after it stay unchanged on top.
 
 **Data**
 
@@ -48,8 +49,9 @@ remotes::install_local("path/to/islemapR")
   raster.
 * `spilhaus_extend()` extends data beyond the square, like
   `spilhaus_frame()`, but without plotting it.
-* `spilhaus_grid()` creates a regular grid of points in the square, e.g. for
-  sampling.
+* `spilhaus_grid()` creates a regular grid of cells in the square, as points
+  (cell centres, e.g. for sampling), lines (cell borders) or a raster
+  (e.g. as template), with the cell size `res` in metres.
 
 **Colours**
 
@@ -64,11 +66,14 @@ remotes::install_local("path/to/islemapR")
   and oceans in `ESRI:54099` (based on Mataveli, 2024, see
   `inst/REFERENCES`).
 * `world_labels`: label points for the regions.
+* `world_elevation()` returns the standard elevation raster (24 km cells,
+  based on ETOPO 2022): `"topobathy"`, `"bathymetry"`, `"topography"`,
+  `"ice_thickness"` or `"ice_surface"`, matching the colour scales and
+  `world_land` / `world_ocean`.
 
 All distances in the package are given in **metres**, e.g. `res` in
-`spilhaus_project()` and `ring`, `fade` and `resolution` in
-`spilhaus_frame()`. Only the `resolution` of `spilhaus_grid()` is a number of
-points.
+`spilhaus_project()` and `spilhaus_grid()`, and `ring`, `fade` and
+`resolution` in `spilhaus_frame()`.
 
 ## Examples
 
@@ -114,14 +119,11 @@ ggplot() +
 ```
 
 An ocean-centred map with a frame of surrounding coasts, a ring of coastal
-land and a fade towards the edges. `bathymetry` is any bathymetry
-`SpatRaster`, e.g. from ETOPO 2022:
+land and a fade towards the edges, with the standard bathymetry raster:
 
 ```r
-bathymetry <- terra::rast("ETOPO_2022_v1_bathymetry.tif")
-
 ggplot() +
-  geom_spilhaus(data = bathymetry) +
+  geom_spilhaus(data = world_elevation("bathymetry")) +
   scale_fill_bathymetry() +
   geom_spilhaus(data = world_land, fill = "grey80", colour = NA) +
   spilhaus_frame(width = 0.08, ring = 1200000, fade = c(300000, 900000)) +

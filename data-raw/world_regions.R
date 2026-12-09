@@ -41,6 +41,42 @@ names(x)[names(x) == "Region"] <- "region"
 x$id <- as.integer(x$id)
 x <- x[order(x$id), ]
 
+# ---- close the gap at the border of the square ----------------------
+# The source raster has 10 km cells, so the polygons stop at +-16 680 km,
+# 12 km before the border of the Spilhaus square (+-16 692 km). The copies
+# made by spilhaus_extend() would leave an empty strip along every edge.
+# 1. Move the vertices of the outer row exactly onto the border.
+h <- 16692000
+snap <- function(m) {
+  out <- abs(m[, 1:2]) >= 16679000
+  m[, 1:2][out] <- sign(m[, 1:2][out]) * h
+  m
+}
+st_geometry(x) <- st_sfc(lapply(st_geometry(x), function(g) {
+  structure(rapply(unclass(g), snap, classes = "matrix", how = "replace"),
+            class = class(g))
+}), crs = st_crs(x))
+x <- st_make_valid(x)
+
+# 2. Add the remaining small holes along the border (cells the source raster
+#    left empty) to the neighbouring region with the longest shared border.
+#    The large undefined areas in the corners of the square stay empty.
+square <- st_as_sfc(st_bbox(c(xmin = -h, ymin = -h, xmax = h, ymax = h)))
+st_crs(square) <- st_crs(x)
+holes <- st_cast(st_difference(square, st_union(x)), "POLYGON")
+holes <- holes[as.numeric(st_area(holes)) < 1e10]  # < 10 000 km2
+for (i in seq_along(holes)) {
+  shared <- vapply(seq_len(nrow(x)), function(j) {
+    s <- st_intersection(st_boundary(holes[i]), st_boundary(st_geometry(x)[j]))
+    if (length(s) == 0) 0 else sum(as.numeric(st_length(s)))
+  }, numeric(1))
+  if (max(shared) == 0) next
+  j <- which.max(shared)
+  st_geometry(x)[j] <- st_union(st_geometry(x)[j], holes[i])
+}
+x <- st_make_valid(x)
+st_geometry(x) <- st_cast(st_geometry(x), "MULTIPOLYGON")
+
 # ---- land / ocean -------------------------------------------------
 is_ocean <- grepl("\\bOcean\\b|\\bSeas?\\b|Mediterranean", x$region)
 x$type <- ifelse(is_ocean, "ocean", "land")

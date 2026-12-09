@@ -1,32 +1,93 @@
-#' Create a regular square grid in Spilhaus coordinates
+#' Create a regular grid in the Spilhaus square
 #'
-#' Creates evenly spaced points covering the Spilhaus square, e.g. to sample
-#' values at regular locations or to build a template raster.
+#' Creates a regular grid of square cells covering the Spilhaus square, as
+#' points, lines or a raster. Use it for example to sample values at regular
+#' locations (`"points"`), to draw or cut along a reference grid
+#' (`"lines"`), or as a template for your own rasters (`"raster"`).
 #'
-#' @param resolution Number of points along each side of the square.
-#' @param extent Half the side length of the square, in metres. The default
+#' All three types describe the same cells: the points are the cell centres,
+#' the lines are the cell borders, and the `cell` numbers of the points match
+#' the cell numbers of the raster.
+#'
+#' @param res Cell size in metres, e.g. `100000` (100 km). It is adjusted
+#'   slightly so the square holds a whole number of cells.
+#' @param type What to return: `"points"` (default), `"lines"` or
+#'   `"raster"`.
+#' @param extent Half the side length of the grid, in metres. The default
 #'   covers the whole Spilhaus square; smaller values give a grid around the
 #'   centre of the map.
 #'
-#' @return A data frame with `x` and `y` Spilhaus coordinates in metres.
+#' @return All in `ESRI:54099`:
+#' * `"points"`: an `sf` object with the cell centres as points and the
+#'   columns `cell` (cell number), `x` and `y` (coordinates in metres).
+#' * `"lines"`: an `sf` object with straight lines along the cell borders and
+#'   the columns `direction` (`"vertical"` or `"horizontal"`) and `position`
+#'   (x of vertical, y of horizontal lines, in metres).
+#' * `"raster"`: a `terra::SpatRaster` with one layer `cell` holding the cell
+#'   numbers.
+#'
+#' The corners of the Spilhaus square lie outside the projected world, so
+#' points there have no longitude/latitude.
 #' @seealso [spilhaus_project()] to project rasters to the Spilhaus square.
 #' @export
 #' @examples
-#' grid <- spilhaus_grid(resolution = 50)
-#' head(grid)
-spilhaus_grid <- function(resolution = 1000, extent = spilhaus_half_side) {
-  if (length(resolution) != 1L || !is.numeric(resolution) ||
-      !is.finite(resolution) || resolution < 2 ||
-      resolution != as.integer(resolution)) {
-    stop("`resolution` must be an integer of at least 2.", call. = FALSE)
-  }
-  if (length(extent) != 1L || !is.numeric(extent) ||
-      !is.finite(extent) || extent <= 0) {
-    stop("`extent` must be a positive finite number.", call. = FALSE)
+#' # about 1 000 km cells: 33 x 33 cells
+#' pts <- spilhaus_grid(res = 1000000)
+#' head(pts)
+#'
+#' lines <- spilhaus_grid(res = 1000000, type = "lines")
+#' r <- spilhaus_grid(res = 1000000, type = "raster")
+#' r
+#'
+#' \dontrun{
+#' library(ggplot2)
+#' ggplot() +
+#'   geom_spilhaus(data = world_land, fill = "grey85", colour = NA) +
+#'   geom_spilhaus(data = lines, colour = "grey50", linewidth = 0.2) +
+#'   geom_spilhaus(data = pts, size = 0.3)
+#' }
+spilhaus_grid <- function(res = 100000,
+                          type = c("points", "lines", "raster"),
+                          extent = spilhaus_half_side) {
+  type <- match.arg(type)
+  check_number(extent, "extent", min = 1)
+  check_number(res, "res", min = 1)
+  if (res > 2 * extent) {
+    stop("`res` (", res, " m) is larger than the grid (", 2 * extent,
+         " m). Use a smaller `res` or a larger `extent`.", call. = FALSE)
   }
 
-  axis <- seq(-extent, extent, length.out = as.integer(resolution))
-  expand.grid(x = axis, y = axis)
+  n <- max(1L, as.integer(round(2 * extent / res)))
+  if (type != "lines" && as.numeric(n)^2 > 1e7) {
+    stop("`res = ", res, "` gives ", format(as.numeric(n)^2, big.mark = " "),
+         " cells, too many for a grid. `res` is the cell size in metres, ",
+         "e.g. `res = 100000` for 100 km.", call. = FALSE)
+  }
+  r <-terra::rast(terra::ext(-extent, extent, -extent, extent),
+                   nrows = n, ncols = n, crs = spilhaus_crs_code)
+  crs <- sf::st_crs(spilhaus_crs_code)
+
+  if (type == "raster") {
+    terra::values(r) <- seq_len(terra::ncell(r))
+    names(r) <- "cell"
+    return(r)
+  }
+
+  if (type == "points") {
+    cells <- seq_len(terra::ncell(r))
+    xy <- terra::xyFromCell(r, cells)
+    df <- data.frame(cell = cells, x = xy[, 1], y = xy[, 2])
+    return(sf::st_as_sf(df, coords = c("x", "y"), crs = crs, remove = FALSE))
+  }
+
+  pos <- seq(-extent, extent, length.out = n + 1)
+  vertical <- lapply(pos, function(p) sf::st_linestring(rbind(c(p, -extent), c(p, extent))))
+  horizontal <- lapply(pos, function(p) sf::st_linestring(rbind(c(-extent, p), c(extent, p))))
+  sf::st_sf(
+    direction = rep(c("vertical", "horizontal"), each = n + 1),
+    position = c(pos, pos),
+    geometry = sf::st_sfc(c(vertical, horizontal), crs = crs)
+  )
 }
 
 #' Project a raster to the Spilhaus square

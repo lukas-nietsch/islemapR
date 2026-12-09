@@ -74,3 +74,27 @@ test_that("spilhaus_ring masks rasters", {
   expect_gt(n_na, 0)
   expect_lt(n_na, terra::ncell(r))
 })
+
+test_that("extended rasters have no empty row or column along the edges", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  h <- spilhaus_half_side
+  # 1391 cells aggregated by 2: the raster reaches 24 km beyond the square
+  # on two sides
+  r <- terra::aggregate(world_elevation(), 2, na.rm = TRUE)
+  e <- spilhaus_extend(r, 0.05)
+  xy <- terra::xyFromCell(e, seq_len(terra::ncell(e)))
+  v <- terra::values(e)[, 1]
+  step <- 1.01 * terra::res(e)[1]  # first cell centre outside the square
+  first_band <- list(
+    left   = xy[, 1] < -h & xy[, 1] > -h - step,
+    right  = xy[, 1] > h & xy[, 1] < h + step,
+    bottom = xy[, 2] < -h & xy[, 2] > -h - step,
+    top    = xy[, 2] > h & xy[, 2] < h + step
+  )
+  for (side in names(first_band)) {
+    along <- if (side %in% c("left", "right")) xy[, 2] else xy[, 1]
+    sel <- first_band[[side]] & abs(along) < 0.8 * h
+    expect_true(any(sel), label = side)
+    expect_equal(sum(is.na(v[sel])), 0, label = side)
+  }
+})

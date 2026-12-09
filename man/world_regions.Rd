@@ -65,7 +65,9 @@ not physical boundaries, and can be drawn dashed or left out.
 The polygons were rasterised in longitude/latitude (0.01 degree),
 resampled to a 10 km Spilhaus grid, smoothed with a 3 x 3 focal filter and
 converted back to polygons. Coastlines are therefore generalised to about
-10 km. See \code{data-raw/world_regions.R} for the full workflow.
+10 km. At the border of the square the polygons reach exactly to the edge,
+so copies made by \code{\link[=spilhaus_extend]{spilhaus_extend()}} and \code{\link[=spilhaus_frame]{spilhaus_frame()}} join without
+a gap. See \code{data-raw/world_regions.R} for the full workflow.
 }
 \examples{
 \dontrun{

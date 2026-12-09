@@ -20,7 +20,9 @@
 #' The polygons were rasterised in longitude/latitude (0.01 degree),
 #' resampled to a 10 km Spilhaus grid, smoothed with a 3 x 3 focal filter and
 #' converted back to polygons. Coastlines are therefore generalised to about
-#' 10 km. See `data-raw/world_regions.R` for the full workflow.
+#' 10 km. At the border of the square the polygons reach exactly to the edge,
+#' so copies made by [spilhaus_extend()] and [spilhaus_frame()] join without
+#' a gap. See `data-raw/world_regions.R` for the full workflow.
 #'
 #' @format
 #' `world_regions`: an `sf` data frame with 18 rows and 4 columns:

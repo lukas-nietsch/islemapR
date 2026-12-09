@@ -55,9 +55,8 @@
 #'   geom_spilhaus(aes(colour = name), data = sites)
 #'
 #' # raster data with own colour scale and zoom
-#' # rasters in ESRI:54099, e.g. the prepared ETOPO 2022 standard rasters
-#' topography <- terra::rast("ETOPO_2022_v1_topography_ESRI54099_res10000.tif")
-#' bathymetry <- terra::rast("ETOPO_2022_v1_bathymetry_ESRI54099_res10000.tif")
+#' # the standard elevation raster, see world_elevation()
+#' topography <- world_elevation("topography")
 #' ggplot() +
 #'   geom_spilhaus(data = topography, maxcell = 1e6) +
 #'   scale_fill_viridis_c(na.value = NA) +

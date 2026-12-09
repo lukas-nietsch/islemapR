@@ -11,7 +11,8 @@ spilhaus_frame(
   fade_colour = "white",
   edge = 0,
   keep = c("Africa", "Australia", "Antarctica"),
-  resolution = 25000
+  resolution = 25000,
+  graticule = TRUE
 )
 }
 \arguments{
@@ -42,6 +43,11 @@ Australia and Antarctica.}
 \item{resolution}{Cell size in metres used to compute the ring and the
 fade, e.g. \code{25000} (25 km).
 Smaller values give smoother outlines but take longer.}
+
+\item{graticule}{If \code{TRUE} (default), the graticule (lines of longitude
+and latitude) continues into the band, like the coasts. The labels stay
+inside the square. \code{FALSE} ends the graticule at the border of the
+square.}
 }
 \value{
 An object that changes a ggplot when added with \code{+}.
@@ -58,6 +64,9 @@ surrounding coasts instead of a hard border. Optionally it
 the interiors of the continents (\code{ring}), and
 \item \strong{fades} the land towards the edges of the map (\code{fade}, \code{edge}).
 }
+
+The graticule (lines of longitude and latitude) continues into the band as
+well (\code{graticule = TRUE}); its labels stay inside the square.
 }
 \section{Order of the layers}{
 
@@ -97,7 +106,7 @@ ggplot() +
   spilhaus_frame()
 
 # ocean-centred map: ring of coastal land, fade, points on top
-bathymetry <- terra::rast("ETOPO_2022_v1_bathymetry_ESRI54099_res10000.tif")
+bathymetry <- world_elevation("bathymetry")
 sites <- sf::st_as_sf(
   data.frame(lon = c(-28.0, -90.5, -155.5, 57.6),
              lat = c(38.5, -0.6, 19.6, -20.3)),

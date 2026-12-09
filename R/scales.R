@@ -24,7 +24,7 @@
 #'
 #' `scale_fill_ice()` is meant for the *ice surface elevation*, drawn on top
 #' of the topography where there is ice, e.g.
-#' `terra::mask(topography, ice_thickness)`.
+#' `world_elevation("ice_surface")`.
 #'
 #' @param name Title of the legend.
 #' @param limits Value range of the scale in metres. Defaults to the full
@@ -43,23 +43,22 @@
 #' @examples
 #' \dontrun{
 #' library(ggplot2)
-#' # rasters in ESRI:54099, e.g. the prepared ETOPO 2022 standard rasters
-#' topography <- terra::rast("ETOPO_2022_v1_topography_ESRI54099_res10000.tif")
-#' bathymetry <- terra::rast("ETOPO_2022_v1_bathymetry_ESRI54099_res10000.tif")
-#' ice_thickness <- terra::rast("ETOPO_2022_v1_ice_ESRI54099_res10000.tif")
+#' # the standard elevation raster of islemapR, see world_elevation()
+#' bathymetry <- world_elevation("bathymetry")
+#' topography <- world_elevation("topography")
+#' ice_surface <- world_elevation("ice_surface")
 #'
 #' ggplot() +
 #'   geom_spilhaus(data = bathymetry) +
 #'   scale_fill_bathymetry()
 #'
 #' # one elevation raster for land and sea
-#' elevation <- terra::cover(bathymetry, topography)
+#' elevation <- world_elevation("topobathy")
 #' ggplot() +
 #'   geom_spilhaus(data = elevation) +
 #'   scale_fill_topobathy()
 #'
 #' # topography, bathymetry and ice surface with their own scales
-#' ice_surface <- terra::mask(topography, ice_thickness)
 #' ggplot() +
 #'   geom_spilhaus(data = bathymetry) +
 #'   scale_fill_bathymetry() +
