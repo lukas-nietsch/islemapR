@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- islemapR logo draft 3: "Globe and lens"
+     An ocean globe with graticule; a magnifying lens zooms in on one island,
+     shown with elevation bands and a depth contour. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 600" width="520" height="600">
+  <defs>
+    <clipPath id="globe">
+      <circle cx="250" cy="235" r="150"/>
+    </clipPath>
+    <clipPath id="lens">
+      <circle cx="300" cy="275" r="62"/>
+    </clipPath>
+    <path id="isle" d="M0,-40 C22,-42 42,-25 40,-2 C38,20 25,38 2,36 C-15,35 -20,25 -32,22 C-45,18 -44,-5 -36,-18 C-28,-32 -15,-38 0,-40 Z"/>
+  </defs>
+
+  <polygon points="260,4 514,150 514,450 260,596 6,450 6,150" fill="#fbf7ee"/>
+
+  <!-- globe -->
+  <circle cx="250" cy="235" r="150" fill="#a9d6e5"/>
+  <g clip-path="url(#globe)">
+    <g stroke="#ffffff" stroke-width="2" fill="none" stroke-opacity="0.85">
+      <ellipse cx="250" cy="235" rx="50" ry="150"/>
+      <ellipse cx="250" cy="235" rx="100" ry="150"/>
+      <line x1="250" y1="80" x2="250" y2="390"/>
+      <path d="M90,135 Q250,160 410,135"/>
+      <path d="M90,185 Q250,205 410,185"/>
+      <line x1="90" y1="235" x2="410" y2="235"/>
+      <path d="M90,285 Q250,265 410,285"/>
+      <path d="M90,335 Q250,310 410,335"/>
+    </g>
+    <!-- islands on the globe -->
+    <g fill="#61a5c2">
+      <use href="#isle" transform="translate(170 170) rotate(30) scale(0.35 0.22)"/>
+      <use href="#isle" transform="translate(205 150) scale(0.18)"/>
+      <use href="#isle" transform="translate(190 300) rotate(-20) scale(0.28 0.18)"/>
+      <use href="#isle" transform="translate(155 245) scale(0.14)"/>
+      <use href="#isle" transform="translate(320 160) rotate(60) scale(0.22 0.15)"/>
+      <use href="#isle" transform="translate(350 200) scale(0.12)"/>
+      <use href="#isle" transform="translate(240 345) rotate(10) scale(0.3 0.17)"/>
+    </g>
+  </g>
+  <circle cx="250" cy="235" r="150" fill="none" stroke="#1b4965" stroke-width="5"/>
+
+  <!-- lens content: zoomed island -->
+  <g clip-path="url(#lens)">
+    <rect x="230" y="205" width="140" height="140" fill="#62b6cb"/>
+    <use href="#isle" fill="#89c2d9" transform="translate(300 275) rotate(10) scale(1.35 1.25)"/>
+    <use href="#isle" fill="#f1e3b5" stroke="#1b4965" stroke-width="1.5"
+         transform="translate(300 275) rotate(-5) scale(0.95 0.9)"/>
+    <use href="#isle" fill="#8ab17d" transform="translate(302 273) rotate(-12) scale(0.68 0.62)"/>
+    <use href="#isle" fill="#4f772d" transform="translate(305 270) rotate(-20) scale(0.4 0.36)"/>
+    <use href="#isle" fill="#a68a64" transform="translate(307 268) rotate(-25) scale(0.18 0.16)"/>
+  </g>
+  <!-- lens rim and handle -->
+  <line x1="346" y1="321" x2="410" y2="385" stroke="#1b4965" stroke-width="20" stroke-linecap="round"/>
+  <circle cx="300" cy="275" r="62" fill="none" stroke="#1b4965" stroke-width="11"/>
+  <circle cx="300" cy="275" r="62" fill="none" stroke="#ffffff" stroke-width="3" stroke-opacity="0.9"/>
+
+  <!-- package name -->
+  <text x="260" y="482" text-anchor="middle"
+        font-family="Fira Sans, Helvetica, Arial, sans-serif" font-weight="700"
+        font-size="68" fill="#1b4965" letter-spacing="1">islemapR</text>
+
+  <polygon points="260,4 514,150 514,450 260,596 6,450 6,150"
+           fill="none" stroke="#1b4965" stroke-width="10" stroke-linejoin="round"/>
+</svg>

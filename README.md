@@ -1,4 +1,4 @@
-# islemapR
+# islemapR <img src="man/figures/logo.png" align="right" height="139" alt="islemapR logo" />
 
 `islemapR` is an R package for attractive maps for island biogeography and
 oceanography. It is built around the Spilhaus projection (`ESRI:54099`,
@@ -20,7 +20,7 @@ remotes::install_github("lukas-nietsch/islemapR")
 remotes::install_local("path/to/islemapR")
 ```
 
-## Functions (version 1.08)
+## Functions (version 1.09)
 
 **Maps**
 

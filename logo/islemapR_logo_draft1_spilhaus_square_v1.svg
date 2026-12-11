@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- islemapR logo draft 1: "Spilhaus square"
+     An abstract Spilhaus ocean map: one connected ocean in the centre,
+     continents pushed to the edges of the square, small islands inside. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 600" width="520" height="600">
+  <defs>
+    <clipPath id="hex">
+      <polygon points="260,4 514,150 514,450 260,596 6,450 6,150"/>
+    </clipPath>
+    <clipPath id="sq">
+      <rect x="120" y="96" width="280" height="280"/>
+    </clipPath>
+    <radialGradient id="ocean" cx="50%" cy="50%" r="70%">
+      <stop offset="0" stop-color="#7cc4e4"/>
+      <stop offset="0.55" stop-color="#2f86b8"/>
+      <stop offset="1" stop-color="#16507a"/>
+    </radialGradient>
+  </defs>
+
+  <!-- hexagon background -->
+  <polygon points="260,4 514,150 514,450 260,596 6,450 6,150" fill="#0b2545"/>
+
+  <g clip-path="url(#hex)">
+    <!-- faint outer graticule behind the map -->
+    <g stroke="#ffffff" stroke-opacity="0.08" stroke-width="2" fill="none">
+      <path d="M0,96 H520 M0,166 H520 M0,236 H520 M0,306 H520 M0,376 H520"/>
+      <path d="M50,0 V600 M120,0 V600 M190,0 V600 M260,0 V600 M330,0 V600 M400,0 V600 M470,0 V600"/>
+    </g>
+  </g>
+
+  <!-- the square map -->
+  <g clip-path="url(#sq)">
+    <rect x="120" y="96" width="280" height="280" fill="url(#ocean)"/>
+    <!-- graticule inside the map -->
+    <g stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.5" fill="none">
+      <path d="M120,166 H400 M120,236 H400 M120,306 H400"/>
+      <path d="M190,96 V376 M260,96 V376 M330,96 V376"/>
+    </g>
+    <!-- continents at the edges -->
+    <g fill="#e9d8a6" stroke="#0b2545" stroke-width="2.5" stroke-linejoin="round">
+      <path d="M110,90 L235,90 C222,118 196,126 186,148 C174,174 146,168 132,192 C126,202 118,206 110,208 Z"/>
+      <path d="M325,90 C338,112 372,108 384,126 C392,138 402,140 410,140 L410,90 Z"/>
+      <path d="M410,168 C380,170 364,196 374,222 C384,246 358,262 368,292 C376,312 396,310 410,326 Z"/>
+      <path d="M170,386 C180,358 220,350 244,362 C266,374 290,346 316,360 C334,370 340,378 346,386 Z"/>
+      <path d="M110,252 C136,246 152,268 142,292 C134,310 128,328 110,338 Z"/>
+    </g>
+    <!-- islands -->
+    <g fill="#e9d8a6" stroke="#0b2545" stroke-width="1.5">
+      <ellipse cx="232" cy="214" rx="9" ry="5" transform="rotate(-20 232 214)"/>
+      <ellipse cx="252" cy="230" rx="5" ry="3.5"/>
+      <ellipse cx="296" cy="196" rx="7" ry="4" transform="rotate(30 296 196)"/>
+      <circle cx="214" cy="270" r="4"/>
+      <ellipse cx="312" cy="276" rx="11" ry="6" transform="rotate(-35 312 276)"/>
+      <circle cx="280" cy="306" r="3.5"/>
+      <circle cx="268" cy="258" r="2.5"/>
+    </g>
+  </g>
+  <rect x="120" y="96" width="280" height="280" fill="none" stroke="#ffffff" stroke-width="4"/>
+
+  <!-- package name -->
+  <text x="260" y="470" text-anchor="middle"
+        font-family="Fira Sans, Helvetica, Arial, sans-serif" font-weight="700"
+        font-size="68" fill="#ffffff" letter-spacing="1">islemapR</text>
+
+  <!-- hexagon border -->
+  <polygon points="260,4 514,150 514,450 260,596 6,450 6,150"
+           fill="none" stroke="#7cc4e4" stroke-width="10" stroke-linejoin="round"/>
+</svg>
