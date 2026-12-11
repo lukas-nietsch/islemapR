@@ -29,8 +29,9 @@ An object of class \code{sf} (inherits from \code{data.frame}) with 1 rows and 2
 An object of class \code{sf} (inherits from \code{data.frame}) with 3 rows and 2 columns.
 }
 \source{
-World Geographic Regions, Zenodo,
-\doi{10.5281/zenodo.10778078}, processed for islemapR.
+Mataveli, G. (2024). Worldwide Geographic Division: Continents and
+Oceans/Seas Shapefile. Zenodo, \doi{10.5281/zenodo.10778079},
+processed for islemapR.
 }
 \usage{
 world_regions

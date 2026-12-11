@@ -35,6 +35,7 @@
 #' in the background. Use `graticule_on_top = FALSE` for the `coord_sf()`
 #' behaviour. The graticule is only defined inside the Spilhaus square, so
 #' data extended with [spilhaus_extend()] has no graticule in the extension.
+#' [spilhaus_frame()] continues the graticule into its band.
 #' In zoomed maps the graticule lines get more points automatically (`ndiscr`
 #' times the zoom factor, up to 2 000), so they stay smooth.
 #'

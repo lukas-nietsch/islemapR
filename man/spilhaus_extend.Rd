@@ -11,10 +11,17 @@ spilhaus_extend(x, width = 0.08, sides = c("left", "right", "bottom", "top"))
 \code{terra::SpatVector} (returned as \code{sf}) or a \code{terra::SpatRaster}.}
 
 \item{width}{Width of the band around the square, as fraction of the side
-length (e.g. \code{0.08} = 8 \%, about 2 700 km).}
+length (\code{0.08} = 8 \%, about 2 700 km). Between 0 and 0.5.}
 
-\item{sides}{Sides of the square that get a band: one or more of
-\code{"left"}, \code{"right"}, \code{"bottom"} and \code{"top"}. By default all four.}
+\item{sides}{Sides of the square that get a band, in one of two forms:
+\itemize{
+\item names: one or more of \code{"left"}, \code{"right"}, \code{"bottom"} and \code{"top"},
+e.g. \code{c("left", "bottom")}. Each of them gets a band of \code{width}.
+By default all four.
+\item widths per side: e.g. \code{c(left = 0.08, bottom = 0.05)}. Each side gets
+its own width (between 0 and 0.5) and \code{width} is ignored. Sides that
+are not listed get no band.
+}}
 }
 \value{
 An object of the same class as \code{x} (\code{sf} for \code{SpatVector}),
@@ -45,11 +52,14 @@ ggplot() +
 # only to the left and to the bottom
 ocean_lb <- spilhaus_extend(world_ocean, sides = c("left", "bottom"))
 
+# different widths: wide on the left, narrow at the bottom
+ocean_lb2 <- spilhaus_extend(world_ocean, sides = c(left = 0.1, bottom = 0.03))
+
 # rasters, e.g. the standard bathymetry
 bathymetry <- spilhaus_extend(world_elevation("bathymetry"))
 ggplot() +
   geom_spilhaus(data = bathymetry) +
-  scale_fill_bathymetry() +
+  scale_fill_islemap("bathymetry") +
   geom_spilhaus(data = land, fill = "grey85", colour = NA) +
   coord_spilhaus(expand = FALSE)
 }

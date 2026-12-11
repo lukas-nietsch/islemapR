@@ -172,6 +172,7 @@ completely by rasters or land/ocean polygons, which would hide a graticule
 in the background. Use \code{graticule_on_top = FALSE} for the \code{coord_sf()}
 behaviour. The graticule is only defined inside the Spilhaus square, so
 data extended with \code{\link[=spilhaus_extend]{spilhaus_extend()}} has no graticule in the extension.
+\code{\link[=spilhaus_frame]{spilhaus_frame()}} continues the graticule into its band.
 In zoomed maps the graticule lines get more points automatically (\code{ndiscr}
 times the zoom factor, up to 2 000), so they stay smooth.
 

@@ -45,7 +45,7 @@ test_that("spilhaus_extend works for rasters and keeps the original", {
 })
 
 test_that("spilhaus_extend validates its input", {
-  expect_error(spilhaus_extend(world_land, width = 0), "between 0 and 0.5")
+  expect_error(spilhaus_extend(world_land, width = 0), "wider than 0")
   expect_error(spilhaus_extend(data.frame(x = 1)), "must be an sf")
 })
 

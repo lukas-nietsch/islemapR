@@ -3,8 +3,8 @@
 #' `geom_spilhaus()` adds `sf`, `terra::SpatVector` and `terra::SpatRaster`
 #' data to a ggplot in the Spilhaus projection (`ESRI:54099`). Like
 #' [ggplot2::geom_sf()] it adds a coordinate system automatically, here
-#' [coord_spilhaus()]. To change its settings, add `coord_spilhaus(...)`
-#' **after** the layer.
+#' [coord_spilhaus()]. To change its settings, add your own
+#' `coord_spilhaus(...)` to the plot, before or after the layer: it is kept.
 #'
 #' @section Data types:
 #' * **`sf`, `sfc`, `SpatVector` with points** are transformed once with

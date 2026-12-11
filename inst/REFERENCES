@@ -3,3 +3,6 @@ Mataveli, G. (2024). *Worldwide Geographic Division: Continents and Oceans/Seas 
 
 NOAA National Centers for Environmental Information. (2022). *ETOPO 2022 15 Arc-Second Global Relief Model* [Data set]. NOAA National Centers for Environmental Information. https://doi.org/10.25921/fd45-gt74
   (Source data of the standard elevation raster returned by world_elevation(); 60 arc-second version, surface and bed elevation.)
+
+Wikipedia contributors. (n.d.). *Wikipedia:WikiProject Maps/Conventions/Topographic maps*. In Wikipedia. Retrieved December 10, 2026, from https://en.wikipedia.org/wiki/Wikipedia:WikiProject_Maps/Conventions/Topographic_maps
+  (Colours of the "light" and "medium" colour styles of islemap_palette() and the scale_*_topography() / scale_*_bathymetry() / scale_*_topobathy() scales.)

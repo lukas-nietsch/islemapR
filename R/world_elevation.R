@@ -3,24 +3,25 @@
 #' `world_elevation()` returns the standard elevation raster of islemapR: land
 #' elevation, ocean depth and ice of the whole Earth in the Spilhaus
 #' projection (`ESRI:54099`), with 24 km cells. It is made from ETOPO 2022 and
-#' matches the colour scales [scale_fill_topography()] etc. and the vector
-#' layers [world_land] and [world_ocean]: every land cell has a topography
+#' matches the colour scales [scale_fill_islemap()] and the vector layers
+#' [world_land] and [world_ocean]: every land cell has a topography
 #' value and every sea cell a bathymetry value, without gaps along the coast.
 #'
 #' The layers (all in metres):
 #'
-#' * `"topobathy"`: land and sea in one raster. Use [scale_fill_topobathy()].
+#' * `"topobathy"`: land and sea in one raster. Use
+#'   `scale_fill_islemap("topobathy")`.
 #' * `"bathymetry"`: depth of the sea floor, sea cells only (at most 0 m).
 #'   Below the ice shelves of Antarctica it is the sea floor under the ice.
-#'   Use [scale_fill_bathymetry()].
+#'   Use `scale_fill_islemap("bathymetry")`.
 #' * `"topography"`: elevation of the land, land cells only. On ice sheets
 #'   (Greenland, Antarctica) it is the top of the ice. A few land cells lie
 #'   below sea level, e.g. the Caspian Sea (-28 m). Use
-#'   [scale_fill_topography()].
+#'   `scale_fill_islemap("topography")`.
 #' * `"ice_thickness"`: thickness of the ice sheets, glaciers and ice shelves
 #'   (more than 10 m).
 #' * `"ice_surface"`: elevation of the top of the ice, where there is ice.
-#'   Draw it on top of the topography with [scale_fill_ice()].
+#'   Draw it on top of the topography with `scale_fill_islemap("ice")`.
 #'
 #' Cells outside the selected layer and in the undefined corners of the
 #' square are `NA` (transparent in the map).
@@ -42,8 +43,7 @@
 #' @source NOAA National Centers for Environmental Information (2022). ETOPO
 #'   2022 15 Arc-Second Global Relief Model. \doi{10.25921/fd45-gt74},
 #'   processed for islemapR.
-#' @seealso [scale_fill_topobathy()] and the other colour scales,
-#'   [geom_spilhaus()], [world_land]
+#' @seealso [scale_fill_islemap()], [geom_spilhaus()], [world_land]
 #' @export
 #' @examples
 #' \dontrun{
@@ -52,12 +52,12 @@
 #' # land and sea in one raster
 #' ggplot() +
 #'   geom_spilhaus(data = world_elevation()) +
-#'   scale_fill_topobathy()
+#'   scale_fill_islemap("topobathy")
 #'
 #' # only the sea floor, land as polygons
 #' ggplot() +
 #'   geom_spilhaus(data = world_elevation("bathymetry")) +
-#'   scale_fill_bathymetry() +
+#'   scale_fill_islemap("bathymetry") +
 #'   geom_spilhaus(data = world_land, fill = "grey85", colour = NA)
 #' }
 world_elevation <- function(layer = c("topobathy", "bathymetry", "topography",

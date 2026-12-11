@@ -25,25 +25,26 @@ in \code{ESRI:54099}.
 \code{world_elevation()} returns the standard elevation raster of islemapR: land
 elevation, ocean depth and ice of the whole Earth in the Spilhaus
 projection (\code{ESRI:54099}), with 24 km cells. It is made from ETOPO 2022 and
-matches the colour scales \code{\link[=scale_fill_topography]{scale_fill_topography()}} etc. and the vector
-layers \link{world_land} and \link{world_ocean}: every land cell has a topography
+matches the colour scales \code{\link[=scale_fill_islemap]{scale_fill_islemap()}} and the vector layers
+\link{world_land} and \link{world_ocean}: every land cell has a topography
 value and every sea cell a bathymetry value, without gaps along the coast.
 }
 \details{
 The layers (all in metres):
 \itemize{
-\item \code{"topobathy"}: land and sea in one raster. Use \code{\link[=scale_fill_topobathy]{scale_fill_topobathy()}}.
+\item \code{"topobathy"}: land and sea in one raster. Use
+\code{scale_fill_islemap("topobathy")}.
 \item \code{"bathymetry"}: depth of the sea floor, sea cells only (at most 0 m).
 Below the ice shelves of Antarctica it is the sea floor under the ice.
-Use \code{\link[=scale_fill_bathymetry]{scale_fill_bathymetry()}}.
+Use \code{scale_fill_islemap("bathymetry")}.
 \item \code{"topography"}: elevation of the land, land cells only. On ice sheets
 (Greenland, Antarctica) it is the top of the ice. A few land cells lie
 below sea level, e.g. the Caspian Sea (-28 m). Use
-\code{\link[=scale_fill_topography]{scale_fill_topography()}}.
+\code{scale_fill_islemap("topography")}.
 \item \code{"ice_thickness"}: thickness of the ice sheets, glaciers and ice shelves
 (more than 10 m).
 \item \code{"ice_surface"}: elevation of the top of the ice, where there is ice.
-Draw it on top of the topography with \code{\link[=scale_fill_ice]{scale_fill_ice()}}.
+Draw it on top of the topography with \code{scale_fill_islemap("ice")}.
 }
 
 Cells outside the selected layer and in the undefined corners of the
@@ -67,16 +68,15 @@ library(ggplot2)
 # land and sea in one raster
 ggplot() +
   geom_spilhaus(data = world_elevation()) +
-  scale_fill_topobathy()
+  scale_fill_islemap("topobathy")
 
 # only the sea floor, land as polygons
 ggplot() +
   geom_spilhaus(data = world_elevation("bathymetry")) +
-  scale_fill_bathymetry() +
+  scale_fill_islemap("bathymetry") +
   geom_spilhaus(data = world_land, fill = "grey85", colour = NA)
 }
 }
 \seealso{
-\code{\link[=scale_fill_topobathy]{scale_fill_topobathy()}} and the other colour scales,
-\code{\link[=geom_spilhaus]{geom_spilhaus()}}, \link{world_land}
+\code{\link[=scale_fill_islemap]{scale_fill_islemap()}}, \code{\link[=geom_spilhaus]{geom_spilhaus()}}, \link{world_land}
 }

@@ -20,7 +20,7 @@ remotes::install_github("lukas-nietsch/islemapR")
 remotes::install_local("path/to/islemapR")
 ```
 
-## Functions (version 1.06)
+## Functions (version 1.08)
 
 **Maps**
 
@@ -36,7 +36,9 @@ remotes::install_local("path/to/islemapR")
   `default_crs = sf::st_crs(4326)` for longitude/latitude data, e.g. in
   `geom_point()`.
 * `spilhaus_frame()` extends a map beyond the Spilhaus square, so the coasts
-  continue around it, on all four sides or only on some of them (`sides`).
+  continue around it, on all four sides or only on some of them, with the
+  same or different widths (`sides = c("left", "bottom")` or
+  `sides = c(left = 0.08, bottom = 0.05)`).
   Optionally it keeps only a ring of coastal land (`ring`) and fades the
   land towards the edges (`fade`). The graticule continues into the band
   (`graticule_extend = TRUE`); `graticule = FALSE` removes it. Add it after
@@ -49,17 +51,23 @@ remotes::install_local("path/to/islemapR")
   Spilhaus square, a shortcut for `terra::project()` with a matching template
   raster.
 * `spilhaus_extend()` extends data beyond the square (all sides or only
-  some, `sides`), like `spilhaus_frame()`, but without plotting it.
+  some, with the same or different widths, `sides`), like
+  `spilhaus_frame()`, but without plotting it.
 * `spilhaus_grid()` creates a regular grid of cells in the square, as points
   (cell centres, e.g. for sampling), lines (cell borders) or a raster
   (e.g. as template), with the cell size `res` in metres.
 
 **Colours**
 
-* `scale_fill_topography()`, `scale_fill_bathymetry()`, `scale_fill_ice()`,
-  `scale_fill_topobathy()` (plus `scale_colour_*()` / `scale_color_*()`) are
-  standard colour scales for elevation and depth in metres.
-* `islemap_palette()` returns their colour tables.
+* `scale_fill_islemap()` (rasters, polygon fill) and `scale_colour_islemap()`
+  / `scale_color_islemap()` (points, lines) are colour scales for elevation
+  and depth in metres, with `palette = "topography"`, `"bathymetry"`,
+  `"topobathy"`, `"ice"` or your own colour table. Each ramp comes in three
+  styles: `style = "medium"` (default), `"light"` (pale, low contrast) and
+  `"strong"` (rich colours, high contrast). `classes` groups the values into
+  colour classes, `stretch = TRUE` spreads the whole ramp over the data range.
+* `islemap_palette()` returns the colour tables of the ramps, e.g. to edit
+  them and pass them to `palette`.
 
 **Data sets**
 
@@ -74,7 +82,9 @@ remotes::install_local("path/to/islemapR")
 
 All distances in the package are given in **metres**, e.g. `res` in
 `spilhaus_project()` and `spilhaus_grid()`, and `ring`, `fade` and
-`resolution` in `spilhaus_frame()`.
+`res` in `spilhaus_frame()`. Only the widths of the band around the
+square (`width`, `sides`) and `edge` are fractions of the side length of the
+square (e.g. `0.08` = 8 %).
 
 ## Examples
 
@@ -125,7 +135,7 @@ land and a fade towards the edges, with the standard bathymetry raster:
 ```r
 ggplot() +
   geom_spilhaus(data = world_elevation("bathymetry")) +
-  scale_fill_bathymetry() +
+  scale_fill_islemap("bathymetry") +
   geom_spilhaus(data = world_land, fill = "grey80", colour = NA) +
   spilhaus_frame(width = 0.08, ring = 1200000, fade = c(300000, 900000)) +
   geom_spilhaus(data = sites, colour = "firebrick") +   # on top, unchanged

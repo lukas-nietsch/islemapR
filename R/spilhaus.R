@@ -63,8 +63,8 @@ spilhaus_grid <- function(res = 100000,
          " cells, too many for a grid. `res` is the cell size in metres, ",
          "e.g. `res = 100000` for 100 km.", call. = FALSE)
   }
-  r <-terra::rast(terra::ext(-extent, extent, -extent, extent),
-                   nrows = n, ncols = n, crs = spilhaus_crs_code)
+  r <- terra::rast(terra::ext(-extent, extent, -extent, extent),
+                  nrows = n, ncols = n, crs = spilhaus_crs_code)
   crs <- sf::st_crs(spilhaus_crs_code)
 
   if (type == "raster") {

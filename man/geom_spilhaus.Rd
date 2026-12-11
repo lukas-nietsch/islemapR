@@ -84,8 +84,8 @@ A list with a ggplot2 layer and a default \code{\link[=coord_spilhaus]{coord_spi
 \code{geom_spilhaus()} adds \code{sf}, \code{terra::SpatVector} and \code{terra::SpatRaster}
 data to a ggplot in the Spilhaus projection (\code{ESRI:54099}). Like
 \code{\link[ggplot2:geom_sf]{ggplot2::geom_sf()}} it adds a coordinate system automatically, here
-\code{\link[=coord_spilhaus]{coord_spilhaus()}}. To change its settings, add \code{coord_spilhaus(...)}
-\strong{after} the layer.
+\code{\link[=coord_spilhaus]{coord_spilhaus()}}. To change its settings, add your own
+\code{coord_spilhaus(...)} to the plot, before or after the layer: it is kept.
 }
 \section{Data types}{
 

@@ -12,7 +12,7 @@ spilhaus_frame(
   fade_colour = "white",
   edge = 0,
   keep = c("Africa", "Australia", "Antarctica"),
-  resolution = 25000,
+  res = 25000,
   graticule = TRUE,
   graticule_extend = TRUE
 )
@@ -22,11 +22,19 @@ spilhaus_frame(
 length (\code{0.08} = 8 \%, about 2 700 km). Between 0 and 0.5; \code{0} shows
 only the square, e.g. to use just \code{ring} or \code{fade}.}
 
-\item{sides}{Sides of the square that get a band: one or more of
-\code{"left"}, \code{"right"}, \code{"bottom"} and \code{"top"}, e.g.
-\code{sides = c("left", "bottom")}. By default all four. The map shows only
-the square plus these bands, so it is no longer square if some sides
-are left out.}
+\item{sides}{Sides of the square that get a band, in one of two forms:
+\itemize{
+\item names: one or more of \code{"left"}, \code{"right"}, \code{"bottom"} and \code{"top"},
+e.g. \code{c("left", "bottom")}. Each of them gets a band of \code{width}.
+By default all four.
+\item widths per side: e.g. \code{c(left = 0.08, bottom = 0.08, right = 0.04)}.
+Each side gets its own width (between 0 and 0.5, as fraction of the
+side length) and \code{width} is ignored. Sides that are not listed get no
+band.
+}
+
+The map shows only the square plus these bands, so it is no longer
+square if the bands differ.}
 
 \item{ring}{Width of the ring of coastal land in metres, e.g. \code{1000000}
 (1 000 km). Land
@@ -48,8 +56,8 @@ of its side length (e.g. \code{0.03}). \code{0} (default) keeps a sharp border.}
 faded, or \code{NULL}. By default the continents inside the map: Africa,
 Australia and Antarctica.}
 
-\item{resolution}{Cell size in metres used to compute the ring and the
-fade, e.g. \code{25000} (25 km).
+\item{res}{Cell size in metres used to compute the ring and the
+fade, e.g. \code{25000} (25 km), rounded to a cell size that fits the square.
 Smaller values give smoother outlines but take longer. Which seas count
 as part of the world ocean does not depend on it: it is taken from the
 polygons of \link{world_ocean}, plus the Black Sea and the Sea of Azov.}
@@ -70,7 +78,8 @@ The Spilhaus square tiles the plane: oceans and coastlines that are cut by
 its edges continue on another edge. \code{spilhaus_frame()} shows this
 continuation in a band around the square, so the map is framed by the
 surrounding coasts instead of a hard border. The band can be added on all
-four sides of the square or only on some of them (\code{sides}).
+four sides of the square or only on some of them, with the same or with
+different widths (\code{sides}).
 }
 \details{
 Optionally, \code{spilhaus_frame()} can also:
@@ -113,6 +122,11 @@ CRS are left unchanged with a message.
 
 The map shows the square plus the band, without extra space around it. If
 you add your own \code{\link[=coord_spilhaus]{coord_spilhaus()}}, use \code{expand = FALSE}.
+
+A plot has only one frame: if you add \code{spilhaus_frame()} several times,
+only the last one is used (with a message). Data that is already extended,
+e.g. with \code{\link[=spilhaus_extend]{spilhaus_extend()}}, is not extended again, but clipped and
+faded.
 }
 
 \examples{
@@ -134,7 +148,7 @@ sites <- sf::st_as_sf(
 )
 ggplot() +
   geom_spilhaus(data = bathymetry) +
-  scale_fill_bathymetry() +
+  scale_fill_islemap("bathymetry") +
   geom_spilhaus(data = world_land, fill = "grey80", colour = NA) +
   spilhaus_frame(width = 0.08, ring = 1200000, fade = c(300000, 900000)) +
   geom_spilhaus(data = sites, colour = "firebrick") +
@@ -146,6 +160,13 @@ ggplot() +
   geom_spilhaus(data = world_land, fill = "grey85") +
   spilhaus_frame(width = 0.1, sides = c("left", "bottom"),
                  graticule = FALSE)
+
+# different widths per side
+ggplot() +
+  geom_spilhaus(data = world_ocean, fill = "#D6F1FA", colour = NA) +
+  geom_spilhaus(data = world_land, fill = "grey85") +
+  spilhaus_frame(sides = c(left = 0.08, bottom = 0.08, right = 0.04),
+                 ring = 1200000, fade = c(300000, 900000))
 }
 }
 \seealso{

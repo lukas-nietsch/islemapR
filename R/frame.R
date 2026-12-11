@@ -4,7 +4,8 @@
 #' its edges continue on another edge. `spilhaus_frame()` shows this
 #' continuation in a band around the square, so the map is framed by the
 #' surrounding coasts instead of a hard border. The band can be added on all
-#' four sides of the square or only on some of them (`sides`).
+#' four sides of the square or only on some of them, with the same or with
+#' different widths (`sides`).
 #'
 #' Optionally, `spilhaus_frame()` can also:
 #'
@@ -46,14 +47,25 @@
 #' The map shows the square plus the band, without extra space around it. If
 #' you add your own [coord_spilhaus()], use `expand = FALSE`.
 #'
+#' A plot has only one frame: if you add `spilhaus_frame()` several times,
+#' only the last one is used (with a message). Data that is already extended,
+#' e.g. with [spilhaus_extend()], is not extended again, but clipped and
+#' faded.
+#'
 #' @param width Width of the band around the square, as fraction of its side
 #'   length (`0.08` = 8 %, about 2 700 km). Between 0 and 0.5; `0` shows
 #'   only the square, e.g. to use just `ring` or `fade`.
-#' @param sides Sides of the square that get a band: one or more of
-#'   `"left"`, `"right"`, `"bottom"` and `"top"`, e.g.
-#'   `sides = c("left", "bottom")`. By default all four. The map shows only
-#'   the square plus these bands, so it is no longer square if some sides
-#'   are left out.
+#' @param sides Sides of the square that get a band, in one of two forms:
+#'   * names: one or more of `"left"`, `"right"`, `"bottom"` and `"top"`,
+#'     e.g. `c("left", "bottom")`. Each of them gets a band of `width`.
+#'     By default all four.
+#'   * widths per side: e.g. `c(left = 0.08, bottom = 0.08, right = 0.04)`.
+#'     Each side gets its own width (between 0 and 0.5, as fraction of the
+#'     side length) and `width` is ignored. Sides that are not listed get no
+#'     band.
+#'
+#'   The map shows only the square plus these bands, so it is no longer
+#'   square if the bands differ.
 #' @param ring Width of the ring of coastal land in metres, e.g. `1000000`
 #'   (1 000 km). Land
 #'   further away from the ocean is removed. `NULL` (default) keeps all land.
@@ -69,8 +81,8 @@
 #' @param keep Names of regions in [world_regions] that are never clipped or
 #'   faded, or `NULL`. By default the continents inside the map: Africa,
 #'   Australia and Antarctica.
-#' @param resolution Cell size in metres used to compute the ring and the
-#'   fade, e.g. `25000` (25 km).
+#' @param res Cell size in metres used to compute the ring and the
+#'   fade, e.g. `25000` (25 km), rounded to a cell size that fits the square.
 #'   Smaller values give smoother outlines but take longer. Which seas count
 #'   as part of the world ocean does not depend on it: it is taken from the
 #'   polygons of [world_ocean], plus the Black Sea and the Sea of Azov.
@@ -104,7 +116,7 @@
 #' )
 #' ggplot() +
 #'   geom_spilhaus(data = bathymetry) +
-#'   scale_fill_bathymetry() +
+#'   scale_fill_islemap("bathymetry") +
 #'   geom_spilhaus(data = world_land, fill = "grey80", colour = NA) +
 #'   spilhaus_frame(width = 0.08, ring = 1200000, fade = c(300000, 900000)) +
 #'   geom_spilhaus(data = sites, colour = "firebrick") +
@@ -116,6 +128,13 @@
 #'   geom_spilhaus(data = world_land, fill = "grey85") +
 #'   spilhaus_frame(width = 0.1, sides = c("left", "bottom"),
 #'                  graticule = FALSE)
+#'
+#' # different widths per side
+#' ggplot() +
+#'   geom_spilhaus(data = world_ocean, fill = "#D6F1FA", colour = NA) +
+#'   geom_spilhaus(data = world_land, fill = "grey85") +
+#'   spilhaus_frame(sides = c(left = 0.08, bottom = 0.08, right = 0.04),
+#'                  ring = 1200000, fade = c(300000, 900000))
 #' }
 spilhaus_frame <- function(width = 0.08,
                            sides = c("left", "right", "bottom", "top"),
@@ -124,11 +143,10 @@ spilhaus_frame <- function(width = 0.08,
                            fade_colour = "white",
                            edge = 0,
                            keep = c("Africa", "Australia", "Antarctica"),
-                           resolution = 25000,
+                           res = 25000,
                            graticule = TRUE,
                            graticule_extend = TRUE) {
-  check_number(width, "width", max = 0.5)
-  sides <- check_sides(sides)
+  widths <- side_widths(width, sides)
   check_flag(graticule, "graticule")
   check_flag(graticule_extend, "graticule_extend")
   if (!is.null(ring)) {
@@ -143,13 +161,13 @@ spilhaus_frame <- function(width = 0.08,
     }
   }
   check_number(edge, "edge", max = 0.49)
-  check_number(resolution, "resolution", min = 100)
+  check_number(res, "res", min = 100)
   # values below one cell are most likely given in km instead of metres
-  tiny <- c(ring = if (!is.null(ring) && ring > 0 && ring < resolution) ring,
-            fade = if (!is.null(fade) && fade[2] < resolution) fade[2])
+  tiny <- c(ring = if (!is.null(ring) && ring > 0 && ring < res) ring,
+            fade = if (!is.null(fade) && fade[2] < res) fade[2])
   if (length(tiny) > 0) {
     message("spilhaus_frame(): `", names(tiny)[1], "` is smaller than one cell (",
-            resolution, " m). Distances are in metres, e.g. `ring = 1000000` ",
+            res, " m). Distances are in metres, e.g. `ring = 1000000` ",
             "for 1 000 km.")
   }
   check_keep(keep)
@@ -160,9 +178,9 @@ spilhaus_frame <- function(width = 0.08,
   }
 
   structure(
-    list(width = width, sides = sides, widths = band_widths(width, sides),
+    list(widths = widths,
          ring = ring, fade = fade, fade_colour = fade_colour,
-         edge = edge, keep = keep, resolution = resolution,
+         edge = edge, keep = keep, res = res,
          graticule = graticule, graticule_extend = graticule_extend),
     class = "spilhaus_frame"
   )
@@ -170,8 +188,9 @@ spilhaus_frame <- function(width = 0.08,
 
 #' @export
 print.spilhaus_frame <- function(x, ...) {
-  cat("<spilhaus_frame> width = ", x$width,
-      ", sides = ", paste(x$sides, collapse = ", "),
+  w <- x$widths[x$widths > 0]
+  cat("<spilhaus_frame> sides = ",
+      if (length(w) == 0) "none" else paste0(names(w), " = ", w, collapse = ", "),
       ", ring = ", if (is.null(x$ring)) "NULL" else x$ring,
       ", fade = ", if (is.null(x$fade)) "NULL" else paste0("c(", x$fade[1], ", ", x$fade[2], ")"),
       ", graticule = ", x$graticule,
@@ -184,6 +203,13 @@ print.spilhaus_frame <- function(x, ...) {
 ggplot_add.spilhaus_frame <- function(object, plot, ...) {
   check_proj()
   fr <- object
+
+  # 0. only one frame per plot: an earlier frame is removed again
+  if (any(vapply(plot$layers, is_frame_part, logical(1)))) {
+    message("The plot already has multiple spilhaus_frame(). Only the last ",
+            "one is taken into account.")
+    plot$layers <- unframe_layers(plot$layers)
+  }
 
   # 1. replace the data of the geom_spilhaus() layers added so far with
   #    extended data. Only the data changes: mappings changed after the layer
@@ -209,12 +235,15 @@ ggplot_add.spilhaus_frame <- function(object, plot, ...) {
     if (!is.null(cellsize)) {
       new$geom_params$cellsize <- cellsize
     }
-    new$islemapr_source$framed <- TRUE
+    # the original data and settings, to undo the framing (unframe_layers())
+    new$islemapr_source <- c(src[setdiff(names(src), c("framed", "aes_params"))],
+                             list(framed = TRUE, aes_params = old$aes_params))
     layers[[length(layers)]] <- new
     # polygons: the outline is drawn by a layer of its own, without the
     # edges where the polygons are cut
     if (!is.null(framed$outline) && nrow(framed$outline) > 0) {
       outline <- outline_layer(new, framed$outline)
+      outline$islemapr_frame_part <- TRUE
       new$aes_params$colour <- NA
       layers <- c(layers, list(outline))
     }
@@ -222,19 +251,19 @@ ggplot_add.spilhaus_frame <- function(object, plot, ...) {
   plot$layers <- layers
 
   # 2. an empty layer spanning the square plus the band sets the map extent
-  plot <- ggplot2::ggplot_add(
-    frame_extent_layer(fr$widths, graticule = fr$graticule,
-                       extend = fr$graticule_extend),
-    plot, "spilhaus_frame()"
-  )
+  extent <- frame_extent_layer(fr$widths, graticule = fr$graticule,
+                               extend = fr$graticule_extend)
+  extent$islemapr_frame_part <- TRUE
+  plot <- ggplot2::ggplot_add(extent, plot, "spilhaus_frame()")
 
   # 3. the fade covers everything added so far
   if (!is.null(fr$fade) || fr$edge > 0) {
     veil <- annotation_spilhaus_fade(
       start = fr$fade[1], end = fr$fade[2], colour = fr$fade_colour,
       keep = fr$keep, edge = fr$edge, extend = fr$widths,
-      resolution = fr$resolution
+      resolution = fr$res
     )
+    veil$islemapr_frame_part <- TRUE
     plot <- ggplot2::ggplot_add(veil, plot, "spilhaus_frame()")
   }
 
@@ -248,8 +277,59 @@ ggplot_add.spilhaus_frame <- function(object, plot, ...) {
   plot
 }
 
+# TRUE for the layers that spilhaus_frame() adds (extent, fade, outlines)
+is_frame_part <- function(layer) {
+  isTRUE(layer$islemapr_frame_part)
+}
+
+# The layers of a plot as before spilhaus_frame(): without the layers it
+# added, and the geom_spilhaus() layers with their original data and
+# settings again (mappings changed later, e.g. by ggnewscale, are kept).
+unframe_layers <- function(layers) {
+  layers <- layers[!vapply(layers, is_frame_part, logical(1))]
+  lapply(layers, function(old) {
+    src <- old$islemapr_source
+    if (is.null(src) || !isTRUE(src$framed)) {
+      return(old)
+    }
+    new <- do.call(geom_spilhaus, c(list(data = src$data), src$args))[[1]]
+    for (field in c("mapping", "geom", "stat", "position", "geom_params",
+                    "stat_params", "show.legend", "inherit.aes", "name")) {
+      new[[field]] <- old[[field]]
+    }
+    new$aes_params <- src$aes_params %||% old$aes_params
+    cellsize <- attr(new$data, "cellsize")
+    if (!is.null(cellsize)) {
+      new$geom_params$cellsize <- cellsize
+    }
+    new
+  })
+}
+
+# TRUE if spatial data in ESRI:54099 already reaches beyond the Spilhaus
+# square, e.g. after spilhaus_extend() (rasters: by more than two cells, a
+# raster can reach slightly beyond the square after terra::aggregate())
+is_extended <- function(x) {
+  h <- spilhaus_half_side
+  if (inherits(x, "SpatRaster")) {
+    e <- as.vector(terra::ext(x))
+    return(any(abs(e) > h + 2 * max(terra::res(x))))
+  }
+  if (nrow(x) == 0) {
+    return(FALSE)
+  }
+  any(abs(as.numeric(sf::st_bbox(x))) > h * (1 + 1e-6))
+}
+
+# Message for data that is not extended again
+message_extended <- function(index) {
+  message("spilhaus_frame(): layer ", index, " is already extended beyond ",
+          "the square (e.g. with spilhaus_extend()) and is not extended again.")
+}
+
 # Extended (and clipped) data for one geom_spilhaus() layer, with the
 # arguments to build the layer again; NULL if the layer cannot be extended.
+# Data that is already extended (is_extended()) is only clipped to the ring.
 # For polygons with `outline = TRUE` also the outline: the boundary of the
 # polygons without the edges where they are cut (`outline`).
 frame_layer_data <- function(data, args, fr, index, outline = FALSE) {
@@ -261,15 +341,21 @@ frame_layer_data <- function(data, args, fr, index, outline = FALSE) {
 
   if (inherits(data, "SpatRaster")) {
     r <- data[[args$layer]]
-    # the band adds area: reduce the square so the total fits `maxcell`
-    e <- band_extent(w)
-    maxcell <- args$maxcell * (2 * spilhaus_half_side)^2 /
-      ((e[["xmax"]] - e[["xmin"]]) * (e[["ymax"]] - e[["ymin"]]))
-    r <- raster_to_spilhaus_rast(r, maxcell)
-    r <- extend(r)
+    done <- terra::same.crs(r, spilhaus_crs_code) && is_extended(r)
+    if (done) {
+      message_extended(index)
+      r <- raster_to_spilhaus_rast(r, args$maxcell)
+    } else {
+      # the band adds area: reduce the square so the total fits `maxcell`
+      e <- band_extent(w)
+      maxcell <- args$maxcell * (2 * spilhaus_half_side)^2 /
+        ((e[["xmax"]] - e[["xmin"]]) * (e[["ymax"]] - e[["ymin"]]))
+      r <- raster_to_spilhaus_rast(r, maxcell)
+      r <- extend(r)
+    }
     if (!is.null(fr$ring)) {
       r <- spilhaus_ring(r, distance = fr$ring, extend = w, keep = fr$keep,
-                         resolution = fr$resolution)
+                         resolution = fr$res)
     }
     args$layer <- 1
     args$maxcell <- terra::ncell(r) + 4  # already reduced above
@@ -280,13 +366,27 @@ frame_layer_data <- function(data, args, fr, index, outline = FALSE) {
     data <- sf::st_sf(geometry = data)
   }
   if (is_point_data(data)) {
-    return(list(data = extend(st_spilhaus(data)), args = args))
+    data <- st_spilhaus(data)
+    if (is_extended(data)) {
+      message_extended(index)
+      return(list(data = data, args = args))
+    }
+    return(list(data = extend(data), args = args))
   }
   if (sf::st_crs(data) != sf::st_crs(spilhaus_crs_code)) {
     message("spilhaus_frame(): layer ", index, " is not in ", spilhaus_crs_code,
             " and was left unchanged. Transform lines and polygons to ",
             spilhaus_crs_code, " to extend them.")
     return(NULL)
+  }
+  if (is_extended(data)) {
+    # extended before: only the ring; its outline stays as it is
+    message_extended(index)
+    if (!is.null(fr$ring)) {
+      data <- spilhaus_ring(data, distance = fr$ring, extend = w, keep = fr$keep,
+                            resolution = fr$res)
+    }
+    return(list(data = data, args = args))
   }
   lines <- NULL
   if (outline && all(sf::st_geometry_type(data) %in% c("POLYGON", "MULTIPOLYGON"))) {
@@ -295,10 +395,10 @@ frame_layer_data <- function(data, args, fr, index, outline = FALSE) {
   data <- extend(data)
   if (!is.null(fr$ring)) {
     data <- spilhaus_ring(data, distance = fr$ring, extend = w, keep = fr$keep,
-                          resolution = fr$resolution)
+                          resolution = fr$res)
     if (!is.null(lines)) {
       lines <- spilhaus_ring(lines, distance = fr$ring, extend = w,
-                             keep = fr$keep, resolution = fr$resolution)
+                             keep = fr$keep, resolution = fr$res)
     }
   }
   list(data = data, args = args, outline = lines)

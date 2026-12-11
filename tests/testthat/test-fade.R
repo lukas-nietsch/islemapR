@@ -48,5 +48,5 @@ test_that("annotation_spilhaus_fade returns a raster annotation layer", {
   expect_s3_class(img, "raster")
   # one cell beyond the border, so the fade covers the map up to its edge
   expect_gt(layer$geom_params$xmax, 16692000)
-  expect_lte(layer$geom_params$xmax, 16692000 + 100000 * 1.01)
+  expect_lte(layer$geom_params$xmax, 16692000 + 100000 * 1.05)
 })

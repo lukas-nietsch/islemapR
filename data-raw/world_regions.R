@@ -15,7 +15,7 @@
 #                     coast - land on one side, ocean on the other
 #
 # Original data: World Geographic Regions, Zenodo,
-#   https://doi.org/10.5281/zenodo.10778078
+#   https://doi.org/10.5281/zenodo.10778079
 #
 # Run from the package root:  source("data-raw/world_regions.R")
 # ------------------------------------------------------------------

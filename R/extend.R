@@ -10,9 +10,14 @@
 #' @param x Data in `ESRI:54099`: an `sf` or `sfc` object, a
 #'   `terra::SpatVector` (returned as `sf`) or a `terra::SpatRaster`.
 #' @param width Width of the band around the square, as fraction of the side
-#'   length (e.g. `0.08` = 8 %, about 2 700 km).
-#' @param sides Sides of the square that get a band: one or more of
-#'   `"left"`, `"right"`, `"bottom"` and `"top"`. By default all four.
+#'   length (`0.08` = 8 %, about 2 700 km). Between 0 and 0.5.
+#' @param sides Sides of the square that get a band, in one of two forms:
+#'   * names: one or more of `"left"`, `"right"`, `"bottom"` and `"top"`,
+#'     e.g. `c("left", "bottom")`. Each of them gets a band of `width`.
+#'     By default all four.
+#'   * widths per side: e.g. `c(left = 0.08, bottom = 0.05)`. Each side gets
+#'     its own width (between 0 and 0.5) and `width` is ignored. Sides that
+#'     are not listed get no band.
 #'
 #' @return An object of the same class as `x` (`sf` for `SpatVector`),
 #'   covering the square plus the band. For `sf`, lines and polygons of the
@@ -36,21 +41,25 @@
 #' # only to the left and to the bottom
 #' ocean_lb <- spilhaus_extend(world_ocean, sides = c("left", "bottom"))
 #'
+#' # different widths: wide on the left, narrow at the bottom
+#' ocean_lb2 <- spilhaus_extend(world_ocean, sides = c(left = 0.1, bottom = 0.03))
+#'
 #' # rasters, e.g. the standard bathymetry
 #' bathymetry <- spilhaus_extend(world_elevation("bathymetry"))
 #' ggplot() +
 #'   geom_spilhaus(data = bathymetry) +
-#'   scale_fill_bathymetry() +
+#'   scale_fill_islemap("bathymetry") +
 #'   geom_spilhaus(data = land, fill = "grey85", colour = NA) +
 #'   coord_spilhaus(expand = FALSE)
 #' }
 spilhaus_extend <- function(x, width = 0.08,
                             sides = c("left", "right", "bottom", "top")) {
-  check_number(width, "width", max = 0.5)
-  if (width == 0) {
-    stop("`width` must be a single number between 0 and 0.5, not 0.", call. = FALSE)
+  widths <- side_widths(width, sides)
+  if (all(widths == 0)) {
+    stop("At least one side needs a band wider than 0: set `width` or the ",
+         "widths in `sides`.", call. = FALSE)
   }
-  extend_data(x, band_widths(width, check_sides(sides)))
+  extend_data(x, widths)
 }
 
 # spilhaus_extend() with the band widths of each side (internal; see
@@ -90,15 +99,37 @@ spilhaus_copies <- function() {
 
 spilhaus_sides <- c("left", "right", "bottom", "top")
 
-# Stop unless `sides` names sides of the square; returns them without
-# duplicates
-check_sides <- function(sides) {
-  if (!is.character(sides) || length(sides) == 0 || anyNA(sides) ||
-      !all(sides %in% spilhaus_sides)) {
-    stop("`sides` must be one or more of \"left\", \"right\", \"bottom\" ",
-         "and \"top\", not ", describe_value(sides), ".", call. = FALSE)
+# The band widths of each side (see band_widths()) from the arguments
+# `width` and `sides` of spilhaus_extend() and spilhaus_frame(). `sides` is
+# either names of sides (each gets `width`) or widths per side, e.g.
+# c(left = 0.08, bottom = 0.05); then `width` is ignored and the sides not
+# listed get no band.
+side_widths <- function(width, sides) {
+  hint <- paste0(
+    "`sides` must be names of sides, e.g. c(\"left\", \"bottom\"), or widths ",
+    "per side, e.g. c(left = 0.08, bottom = 0.05). The sides are \"left\", ",
+    "\"right\", \"bottom\" and \"top\"."
+  )
+  if (is.numeric(sides)) {
+    nm <- names(sides)
+    if (length(sides) == 0 || is.null(nm) || anyNA(nm) ||
+        !all(nm %in% spilhaus_sides) || anyDuplicated(nm)) {
+      stop(hint, call. = FALSE)
+    }
+    for (side in nm) {
+      check_number(sides[[side]], paste0("sides[\"", side, "\"]"), max = 0.5)
+    }
+    w <- stats::setNames(numeric(4), spilhaus_sides)
+    w[nm] <- sides
+    return(w)
   }
-  unique(sides)
+  if (!is.character(sides) || length(sides) == 0 || anyNA(sides) ||
+      !is.null(names(sides)) || !all(sides %in% spilhaus_sides)) {
+    # e.g. c("left", top = 0.1): R turns the number into text
+    stop(hint, " Names and widths cannot be mixed.", call. = FALSE)
+  }
+  check_number(width, "width", max = 0.5)
+  band_widths(width, unique(sides))
 }
 
 # Width of the band on each side of the square (named vector left, right,
@@ -280,17 +311,27 @@ width_key <- function(width) {
 }
 
 # Raster template covering the square plus the bands, with cells of about
-# `resolution` metres that fit the square exactly. It reaches one cell
+# `resolution` metres (whole metres) that fit the square exactly. It reaches one cell
 # beyond the map on every side, so a fade made from it covers the map up to
 # its border.
 spilhaus_template <- function(width, resolution) {
   h <- spilhaus_half_side
-  res <- 2 * h / max(2L, as.integer(round(2 * h / resolution)))
+  # a whole number of metres that divides the side of the square: all
+  # coordinates of the raster are exact, so its cells are exactly square
+  # (terra::distance() needs that)
+  side <- 2 * h
+  n_all <- seq_len(floor(side / 100))
+  n_all <- n_all[side %% n_all == 0 & n_all >= 2]
+  n <- n_all[which.min(abs(n_all - side / resolution))]
+  res <- side / n
   cells <- ceiling(band_widths(width) * 2 * h / res - 1e-9) + 1
+  # square cells: the same cell size from the extent in x and y
   terra::rast(
     terra::ext(-h - cells[["left"]] * res, h + cells[["right"]] * res,
                -h - cells[["bottom"]] * res, h + cells[["top"]] * res),
-    resolution = res, crs = spilhaus_crs_code
+    ncols = n + cells[["left"]] + cells[["right"]],
+    nrows = n + cells[["bottom"]] + cells[["top"]],
+    crs = spilhaus_crs_code
   )
 }
 

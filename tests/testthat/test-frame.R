@@ -67,7 +67,7 @@ test_that("spilhaus_frame sets the extent and coord, fade is off by default", {
   # with fade: one more layer
   p3 <- ggplot2::ggplot() +
     geom_spilhaus(data = world_land) +
-    spilhaus_frame(width = 0.05, fade = c(300000, 800000), resolution = 100000)
+    spilhaus_frame(width = 0.05, fade = c(300000, 800000), res = 100000)
   expect_length(p3$layers, 4)
 })
 
@@ -75,7 +75,7 @@ test_that("spilhaus_frame clips polygons to the ring and keeps the original plot
   skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
   base <- ggplot2::ggplot() + geom_spilhaus(data = world_land)
   p <- base + spilhaus_frame(width = 0.05, ring = 300000, keep = NULL,
-                             resolution = 100000)
+                             res = 100000)
   area <- function(x) sum(as.numeric(sf::st_area(x)))
   expect_lt(area(p$layers[[1]]$data), area(world_land))
   # the original plot is not modified
@@ -119,7 +119,7 @@ test_that("spilhaus_frame with width = 0 only clips and fades", {
   skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
   p <- ggplot2::ggplot() +
     geom_spilhaus(data = world_land) +
-    spilhaus_frame(width = 0, fade = c(300000, 800000), resolution = 100000)
+    spilhaus_frame(width = 0, fade = c(300000, 800000), res = 100000)
   expect_lte(max(abs(data_extent(p$layers[[1]]))), h * 1.0001)
   expect_length(p$layers, 4)
 })
@@ -245,4 +245,69 @@ test_that("polygon outlines leave out the cut edges", {
   expect_s3_class(p$layers[[2]]$geom, "GeomSpilhausOutline")
   expect_true(all(sf::st_geometry_type(p$layers[[2]]$data) %in%
                     c("LINESTRING", "MULTILINESTRING")))
+})
+
+test_that("sides takes names or widths per side", {
+  w <- side_widths(0.08, c("left", "bottom"))
+  expect_equal(unname(w), c(0.08, 0, 0.08, 0))
+  # widths per side: `width` is ignored, missing sides get no band
+  w <- side_widths(0.3, c(top = 0.2, left = 0.05))
+  expect_equal(w, c(left = 0.05, right = 0, bottom = 0, top = 0.2))
+  expect_error(side_widths(0.08, c(top = 0.7)), "sides\\[\"top\"\\]")
+  expect_error(side_widths(0.08, c(north = 0.1)), "widths per side")
+  expect_error(side_widths(0.08, c("left", top = 0.1)), "cannot be mixed")
+  expect_error(side_widths(0.08, c(0.1, 0.2)), "widths per side")
+  fr <- spilhaus_frame(sides = c(left = 0.08, bottom = 0.08, right = 0.04))
+  expect_equal(fr$widths, c(left = 0.08, right = 0.04, bottom = 0.08, top = 0))
+  expect_output(print(fr), "left = 0.08, right = 0.04, bottom = 0.08")
+})
+
+test_that("spilhaus_frame uses different widths per side", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  p <- ggplot2::ggplot() +
+    geom_spilhaus(data = world_land, colour = NA) +
+    spilhaus_frame(sides = c(left = 0.1, right = 0.05))
+  expect_equal(data_extent(p$layers[[2]]), c(-h * 1.2, -h, h * 1.1, h))
+  land <- data_extent(p$layers[[1]])
+  expect_lt(land[1], -h * 1.15)
+  expect_gt(land[3], h * 1.03)
+  expect_lte(land[3], h * 1.1 + 1)
+})
+
+test_that("only the last spilhaus_frame() is used", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  base <- ggplot2::ggplot() +
+    geom_spilhaus(data = world_land, fill = "grey85") +
+    spilhaus_frame(width = 0.08, sides = c("left", "bottom"), edge = 0.03,
+                   res = 100000)
+  expect_message(
+    p <- base + spilhaus_frame(width = 0.04, sides = "right", edge = 0.03,
+                               res = 100000),
+    "already has multiple spilhaus_frame\\(\\). Only the last one"
+  )
+  single <- ggplot2::ggplot() +
+    geom_spilhaus(data = world_land, fill = "grey85") +
+    spilhaus_frame(width = 0.04, sides = "right", edge = 0.03,
+                   res = 100000)
+  expect_length(p$layers, length(single$layers))  # land, outline, extent, fade
+  expect_equal(data_extent(p$layers[[1]]), data_extent(single$layers[[1]]))
+  expect_equal(data_extent(p$layers[[3]]), c(-h, -h, h * 1.08, h))
+  # the outline settings are restored before framing again
+  expect_true(is.na(p$layers[[1]]$aes_params$colour))
+  expect_equal(p$layers[[1]]$aes_params$fill, "grey85")
+  expect_s3_class(p$layers[[2]]$geom, "GeomSpilhausOutline")
+})
+
+test_that("data extended before is not extended again", {
+  skip_if_not(proj_supports_spilhaus(), "PROJ too old for Spilhaus")
+  land <- spilhaus_extend(world_land, width = 0.05)
+  expect_message(
+    p <- ggplot2::ggplot() +
+      geom_spilhaus(data = land, colour = NA) +
+      spilhaus_frame(width = 0.05),
+    "already extended"
+  )
+  expect_equal(data_extent(p$layers[[1]]), as.numeric(sf::st_bbox(land)))
+  expect_false(is_extended(world_land))
+  expect_true(is_extended(land))
 })

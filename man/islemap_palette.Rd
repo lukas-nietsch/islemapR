@@ -4,44 +4,72 @@
 \alias{islemap_palette}
 \title{Standard colour ramps of islemapR}
 \usage{
-islemap_palette(
-  name = c("topography", "bathymetry", "ice", "topobathy"),
-  n = NULL
-)
+islemap_palette(palette, n = NULL, style = "medium")
 }
 \arguments{
-\item{name}{Name of the ramp, one of \code{"topography"}, \code{"bathymetry"},
-\code{"ice"}, \code{"topobathy"}.}
+\item{palette}{Name of the ramp: \code{"topography"}, \code{"bathymetry"},
+\code{"topobathy"} or \code{"ice"}.}
 
-\item{n}{If \code{NULL}, the anchor table is returned. If a number, \code{n} colours
-evenly spaced in metres along the ramp are returned.}
+\item{n}{If \code{NULL}, the anchor table is returned. If a number, \code{n} values
+evenly spaced in metres along the ramp are returned, with their
+interpolated colours.}
+
+\item{style}{Colour style: \code{"medium"} (default), \code{"light"} or \code{"strong"}.}
 }
 \value{
-A data frame with columns \code{value} (m) and \code{color}, or a character
-vector of \code{n} colours.
+A data frame with columns \code{value} (m) and \code{colour} (hex code):
+the anchors of the ramp, or \code{n} evenly spaced values if \code{n} is given.
+Use \verb{$colour} to get only the colours.
 }
 \description{
 Returns the anchor values and colours of the standard colour ramps used by
-\code{\link[=scale_fill_topography]{scale_fill_topography()}} and its relatives. Colours between the anchors
-are interpolated linearly.
+\code{\link[=scale_fill_islemap]{scale_fill_islemap()}} and \code{\link[=scale_colour_islemap]{scale_colour_islemap()}}. Colours between the
+anchors are interpolated in the same way as in the map. The table can be
+edited and passed to the \code{palette} argument of the scales, e.g. to change
+single colours.
 }
 \details{
 \itemize{
 \item \code{"topography"}: land, -1500 m (Caspian / Baikal basins) to 9000 m.
-Below sea level dark green; lowland green, yellow, tan, brown, grey,
-white (high mountains).
-\item \code{"bathymetry"}: ocean, -11000 m to 0 m. Light blue on the shelf, deep
-navy in the trenches.
+Green lowland, yellow, brown, grey and white high mountains.
+\item \code{"bathymetry"}: ocean, -11000 m to 0 m. Light blue on the shelf, darker
+blue in the deep ocean and the trenches.
 \item \code{"ice"}: ice surface elevation, 0 m to 5000 m. Pale blue-grey at the
 coast, white on the high plateaus.
 \item \code{"topobathy"}: bathymetry up to 0 m and topography from 1 m, for a
 single elevation raster covering land and sea.
 }
+
+Every ramp comes in three styles:
+\itemize{
+\item \code{"medium"} (default): light colours on land and in shallow water, darker
+blues in the deep ocean and the trenches; snow-white only above about
+7000 m. A good choice for most maps, also with points or lines on top.
+\item \code{"light"}: pale colours with low contrast, following the Wikipedia
+convention for topographic maps. Best when other data drawn on top of
+the map should stand out.
+\item \code{"strong"}: rich colours with high contrast, e.g. when the elevation
+itself is the topic of the map. These were the ramps of islemapR up to
+version 1.07.
+}
 }
 \examples{
 islemap_palette("bathymetry")
 islemap_palette("topography", n = 10)
+islemap_palette("topography", style = "light")
+
+# edit a ramp and use it in a scale
+pal <- islemap_palette("topography")
+pal$colour[pal$value >= 7000] <- "#FFFFFF"   # pure white high mountains
+scale_fill_islemap(pal)
+
+# compare the three styles of a ramp
+for (s in c("light", "medium", "strong")) {
+  cols <- islemap_palette("topobathy", n = 50, style = s)$colour
+  barplot(rep(1, 50), col = cols, border = NA, space = 0, axes = FALSE,
+          main = s)
+}
 }
 \seealso{
-\code{\link[=scale_fill_topography]{scale_fill_topography()}}
+\code{\link[=scale_fill_islemap]{scale_fill_islemap()}}
 }

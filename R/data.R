@@ -39,8 +39,9 @@
 #' `world_borders`: an `sf` data frame with 3 rows and the columns `type`
 #' (`"land"`, `"ocean"`, `"coast"`) and `geometry` (`MULTILINESTRING`).
 #'
-#' @source World Geographic Regions, Zenodo,
-#'   \doi{10.5281/zenodo.10778078}, processed for islemapR.
+#' @source Mataveli, G. (2024). Worldwide Geographic Division: Continents and
+#'   Oceans/Seas Shapefile. Zenodo, \doi{10.5281/zenodo.10778079},
+#'   processed for islemapR.
 #' @examples
 #' \dontrun{
 #' library(ggplot2)
